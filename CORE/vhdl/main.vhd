@@ -229,12 +229,12 @@ begin
 
    -- {HK, MK, LK, HP, MP, LP, up, down, left, right}: JTFRAME buttons 1-6 in MRA order
    -- (LP,MP,SP,LK,MK,HK). Joystick fire = light punch, second fire = light kick.
-   joystick1 <= keyboard_n(m65_d) &
-                keyboard_n(m65_s) &
-                (keyboard_n(m65_a) and fire2_1_n) &
-                keyboard_n(m65_c) &
+   joystick1 <= keyboard_n(m65_c) &
                 keyboard_n(m65_x) &
-                (joy_1_fire_n_i  and keyboard_n(m65_z)) &
+                (keyboard_n(m65_z) and fire2_1_n) &
+                keyboard_n(m65_d) &
+                keyboard_n(m65_s) &
+                (joy_1_fire_n_i  and keyboard_n(m65_a)) &
                 (joy_1_up_n_i    and keyboard_n(m65_up_crsr)) &
                 (joy_1_down_n_i  and keyboard_n(m65_vert_crsr)) &
                 (joy_1_left_n_i  and keyboard_n(m65_left_crsr)) &

@@ -15,6 +15,11 @@ create_generated_clock -name main_clk      [get_pins CORE/clk_gen/i_clk_main/CLK
 create_generated_clock -name main_clk48    [get_pins CORE/clk_gen/i_clk_main/CLKOUT1]
 # Add more clocks here, if needed
 
+# CPS1 header RAM - QNICE download to game clock
+set_false_path \
+    -from [get_clocks qnice_clk] \
+    -to [get_cells -hier -filter {NAME =~ *hdr_dout_reg*}]
+
 ## Street Fighter II: jtcps1 header store (jtcps1_m65.v)
 ## QNICE writes the 64 header bytes into hdr_mem (qnice_clk). The core reads them (main_clk) only after
 ## the last byte has passed the 3-stage synchronizer hdr_done_s, so these bytes are stable when read.

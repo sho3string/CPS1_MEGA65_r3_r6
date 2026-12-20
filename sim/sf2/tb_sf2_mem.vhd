@@ -35,13 +35,9 @@ architecture sim of tb_sf2_mem is
    signal addr     : std_logic_vector(31 downto 0);
    signal wdata, rdata : std_logic_vector(15 downto 0);
    signal bcnt     : std_logic_vector(7 downto 0);
-   signal err      : std_logic;
    signal rst      : std_logic := '1';
    signal done     : boolean := false;
    signal nwrites  : natural := 0;
-   signal chk_start, chk_busy : std_logic := '0';
-   signal chk_res  : std_logic_vector(2 downto 0);
-   signal corrupt  : boolean := false;
    signal nreads   : natural := 0;
    signal maxq     : natural := 0;
 
@@ -66,8 +62,7 @@ begin
                 ld_valid_i => ld_valid, ld_addr_i => ld_addr, ld_data_i => ld_data, ld_ready_o => ld_ready,
                 m_avm_write_o => wr, m_avm_read_o => rd, m_avm_address_o => addr, m_avm_writedata_o => wdata,
                 m_avm_byteenable_o => open, m_avm_burstcount_o => bcnt, m_avm_readdata_i => rdata,
-                m_avm_readdatavalid_i => rdv, m_avm_waitrequest_i => wreq, error_o => err,
-                chk_start_i => chk_start, chk_busy_o => chk_busy, chk_result_o => chk_res);
+                m_avm_readdatavalid_i => rdv, m_avm_waitrequest_i => wreq);
 
    -- Avalon memory: waitrequest every other cycle, read latency 12 cycles, pipelined
    -- reads (bursts are queued and returned in order, like the HyperRAM controller)
@@ -85,9 +80,6 @@ begin
          if wr = '1' and wreq = '0' then
             mem(to_integer(unsigned(addr(21 downto 0)))) := wdata;
             nwrites <= nwrites + 1;
-         end if;
-         if corrupt then
-            mem(C_GFX + 5) := x"DEAD";
          end if;
          if rd = '1' and wreq = '0' then
             qa(qw) := to_integer(unsigned(addr(21 downto 0)));
@@ -125,16 +117,6 @@ begin
       for i in 0 to 63 loop qwrite(0, i, i); end loop;
       for i in 0 to 63 loop qwrite(1, i, 16#80# + i); end loop;
       wait for 2 us;
-
-      -- ROM self-check: both regions read back and match
-      assert chk_res = "000" report "check ran before it was started" severity error;
-      wait until rising_edge(clk); chk_start <= '1';
-      wait until rising_edge(clk); chk_start <= '0';
-      wait until rising_edge(clk);
-      wait until rising_edge(clk);
-      assert chk_busy = '1' report "check did not start" severity error;
-      wait until rising_edge(clk) and chk_busy = '0';
-      assert chk_res = "010" report "check result " & to_string(chk_res) & ", expected 010" severity error;
 
       wait until rising_edge(clk);
       main_addr <= std_logic_vector(to_unsigned(3, 21)); main_cs <= '1';
@@ -197,18 +179,12 @@ begin
       wait for 1 ps;
       assert obj_ok = '1' and obj_data = x"8F8E8D8C" report "obj second half not a hit: " & to_hstring(obj_data) severity error;
       assert scr_ok = '1' and scr_data = x"9B9A9998" report "scr second half not a hit: " & to_hstring(scr_data) severity error;
+      -- scr rows are 8 words: the first half of a 32-pixel row is buffered too
+      scr_addr <= std_logic_vector(to_unsigned(4, 21));
+      wait for 1 ps;
+      assert scr_ok = '1' and scr_data = x"93929190" report "scr @16 not a hit: " & to_hstring(scr_data) severity error;
       report "max reads in flight: " & integer'image(maxq);
 
-      -- corrupt one graphics word: the check must report 101
-      main_cs <= '0'; scr_cs <= '0';
-      corrupt <= true;
-      wait until rising_edge(clk); corrupt <= false; chk_start <= '1';
-      wait until rising_edge(clk); chk_start <= '0';
-      wait until rising_edge(clk) and chk_busy = '1';
-      wait until rising_edge(clk) and chk_busy = '0';
-      assert chk_res = "101" report "corrupt check result " & to_string(chk_res) & ", expected 101" severity error;
-
-      assert err = '0' report "bridge timeout" severity error;
       assert nwrites = 64 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 64" severity error;
       report "tb_sf2_mem done";
       done <= true;

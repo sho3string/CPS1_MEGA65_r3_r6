@@ -253,7 +253,6 @@ signal main_hr_burstcount     : std_logic_vector( 7 downto 0);
 signal main_hr_readdata       : std_logic_vector(15 downto 0);
 signal main_hr_readdatavalid  : std_logic;
 signal main_hr_waitrequest    : std_logic;
-signal main_hr_error          : std_logic;
 signal main_hr_rst            : std_logic;                -- hr_rst_i synchronized to main_clk
 
 -- QNICE core devices (ROM download)
@@ -263,7 +262,6 @@ signal qnice_dn_snd_wr         : std_logic;
 signal qnice_dn_pcm_wr         : std_logic;
 signal qnice_dn_cfg_wr         : std_logic;
 signal qnice_dn_wait           : std_logic;
-signal main_rom_check         : std_logic_vector(2 downto 0);
 
 
 begin
@@ -346,17 +344,9 @@ begin
    main_power_led_o     <= '1';
    main_power_led_col_o <= x"0000FF" when main_reset_m2m_i else x"00FF00";
 
-   -- Debug: the drive LED lights red if a word read back from HyperRAM did not match the test pattern.
-   -- It stays on until the next reset.
-   -- Drive LED (debug): ROM self-check after loading, then HyperRAM read timeouts
-   --    yellow = check running, green = both ROM regions read back correctly,
-   --    red = 68000 ROM differs, magenta = graphics ROM differs, blue = a HyperRAM read timed out
-   main_drive_led_o     <= '1' when main_hr_error = '1' or main_rom_check /= "000" else '0';
-   main_drive_led_col_o <= x"0000FF" when main_hr_error = '1'     else
-                           x"FFFF00" when main_rom_check = "001"  else
-                           x"00FF00" when main_rom_check = "010"  else
-                           x"FF0000" when main_rom_check = "100"  else
-                           x"FF00FF";
+   -- Drive LED: not used by this core
+   main_drive_led_o     <= '0';
+   main_drive_led_col_o <= x"00FF00";
 
    -- main.vhd contains the actual MiSTer core
    i_main : entity work.main
@@ -433,9 +423,7 @@ begin
          hr_burstcount_o      => main_hr_burstcount,
          hr_readdata_i        => main_hr_readdata,
          hr_readdatavalid_i   => main_hr_readdatavalid,
-         hr_waitrequest_i     => main_hr_waitrequest,
-         hr_error_o           => main_hr_error,
-         rom_check_o          => main_rom_check
+         hr_waitrequest_i     => main_hr_waitrequest
       ); -- i_main
 
    -- Registered in the video clock domain

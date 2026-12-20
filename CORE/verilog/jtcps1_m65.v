@@ -71,8 +71,6 @@ module jtcps1_m65(
     input             dn_snd_we,    // Z80 ROM,  64 kB
     input             dn_pcm_we,    // OKI ROM, 256 kB
     input             dn_hdr_we,    // 64-byte JTFRAME header (sf2_cfg.rom)
-    output            load_done,    // clk: pulse when the last header byte has arrived (all files loaded)
-    input             hold,         // clk: keep the game in reset (ROM self-check running)
 
     // 68000 ROM, 16-bit words (HyperRAM)
     output     [21:1] main_addr,
@@ -164,9 +162,8 @@ always @(posedge clk) begin
 end
 
 reg rst_game = 1, rst48_game = 1;
-assign load_done = hdr_done_s[1] & ~hdr_done_s[2];
 
-always @(posedge clk  ) rst_game   <= rst | hdr_play | hold;
+always @(posedge clk  ) rst_game   <= rst | hdr_play;
 always @(posedge clk48) rst48_game <= rst48 | rst_game;
 
 // ---------------------------------------------------------------------------

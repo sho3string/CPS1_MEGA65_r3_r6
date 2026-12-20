@@ -1,4 +1,4 @@
-# Step 3: jtcps1 in the M2M shell (bring-up build, V0.7)
+# Step 3: jtcps1 in the M2M shell (bring-up build, V0.8)
 
 This build puts Jotego's jtcps1 inside MiSTer2MEGA65 (develop) with the
 simplest memory path that can work. Its job is to show that the core boots
@@ -48,13 +48,19 @@ at power-up.
 - V0.6: ROM self-check. While loading, the bridge sums every word it writes
   (68000 and graphics regions separately). After the last file the game is held
   in reset while both regions are read back from HyperRAM (64-word bursts) and
-  summed again. Result on the drive LED (below).
+  summed again. Result on the drive LED.
 - V0.6 (R3): LED green, so the ROM data in HyperRAM is correct. Sprites still streak.
 - V0.7 (step 4): graphics row adapters. Each obj/scr miss reads the whole
   16-pixel row (4 words) in one burst into a row buffer, so the second 32-bit
   half is a hit. The 68000 refill, the obj row and the scr row can be in flight
   together (one each), issued 68000 > obj > scr; a queue matches the returning
-  bursts to their client. Loader writes and the self-check wait for an empty queue.
+  bursts to their client. Loader writes wait for an empty queue.
+- V0.7 (R3): the resets are gone. Sprites mostly clean; some tile glitches remain
+  (Blanka stage tree).
+- V0.8: scr row buffer is 8 words. The scroll engine reads a 32x32 tile row as
+  four 32-bit pieces with only 8 pixel clocks between them, so the whole
+  32-pixel row now comes in one burst. ROM self-check, read timeout and the
+  debug drive LED removed (the LED is off).
 
 ## What to expect
 
@@ -63,16 +69,13 @@ at power-up.
   with 2-4 reads in flight, so sprite streaks should be gone or much reduced.
   If some remain on busy lines, the next step is scroll-engine lookahead.
 - Sound should work, because Z80 and OKI are in BRAM.
-- Drive LED after loading: yellow = self-check running (well under a second),
-  green = both ROM regions read back correctly, red = 68000 ROM differs,
-  magenta = graphics ROM differs, blue = a HyperRAM read timed out (overrides the rest).
 
 ## Simulation
 
-- `sim/sf2/run_sim.sh`: loader + HyperRAM path (byte packing, addresses, 32-bit reads, one write per word, 68000 cache, ROM self-check pass and a corrupted word).
+- `sim/sf2/run_sim.sh`: loader + HyperRAM path (byte packing, addresses, 32-bit reads, one write per word, 68000 cache, row buffers, several reads in flight).
 - `sim/run_sim.sh`: the old HyperRAM test core (now uses `CORE/vhdl/hrtest/top/`).
 
 ## Next
 
-Test V0.7 on the R3. If sprites still break up on busy lines: scroll-engine
+Test V0.8 on the R3. If sprites still break up on busy lines: scroll-engine
 lookahead (prefetch the next tile row), then more reads in flight per client.

@@ -96,9 +96,7 @@ entity main is
       hr_burstcount_o         : out std_logic_vector( 7 downto 0);
       hr_readdata_i           : in  std_logic_vector(15 downto 0);
       hr_readdatavalid_i      : in  std_logic;
-      hr_waitrequest_i        : in  std_logic;
-      hr_error_o              : out std_logic;                      -- a HyperRAM read timed out (debug LED)
-      rom_check_o             : out std_logic_vector(2 downto 0)    -- ROM self-check result (see sf2_hr_bridge.vhd)
+      hr_waitrequest_i        : in  std_logic
    );
 end entity main;
 
@@ -172,8 +170,6 @@ signal ld_valid          : std_logic;
 signal ld_addr           : std_logic_vector(21 downto 0);
 signal ld_data           : std_logic_vector(15 downto 0);
 signal ld_ready          : std_logic;
-signal load_done         : std_logic;
-signal chk_busy          : std_logic;
 
 begin
 
@@ -322,8 +318,6 @@ begin
          dn_snd_we      => dn_snd_wr_i,
          dn_pcm_we      => dn_pcm_wr_i,
          dn_hdr_we      => dn_cfg_wr_i,
-         load_done      => load_done,
-         hold           => chk_busy,
 
          main_addr      => main_addr,
          main_cs        => main_cs,
@@ -407,11 +401,7 @@ begin
          m_avm_burstcount_o    => hr_burstcount_o,
          m_avm_readdata_i      => hr_readdata_i,
          m_avm_readdatavalid_i => hr_readdatavalid_i,
-         m_avm_waitrequest_i   => hr_waitrequest_i,
-         error_o               => hr_error_o,
-         chk_start_i           => load_done,
-         chk_busy_o            => chk_busy,
-         chk_result_o          => rom_check_o
+         m_avm_waitrequest_i   => hr_waitrequest_i
       ); -- i_hr_bridge
 
    ---------------------------------------------------------------------------------------------

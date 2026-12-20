@@ -15,18 +15,18 @@
 -- the obj row and the scr row can all be in flight at once (one each): reads
 -- are issued in priority order 68000 > obj > scr, and a small queue records
 -- which client each burst belongs to, since HyperRAM returns them in order.
--- Loader writes and the self-check only start with no read in flight.
+-- Loader writes only start with no read in flight.
+--
+-- V0.8: scr rows are 8 words (32 pixels). The scroll engine reads a 32x32
+-- tile row as four 32-bit pieces and has only 8 pixel clocks between them,
+-- too short for a HyperRAM round trip, so the whole row comes in one burst.
+-- 8x8 and 16x16 rows waste up to 4 words per miss (about 5% more traffic).
 --
 -- 68000 cache, word address bits of main_addr:
 --    [3:1] word in line, [10:4] set (128), [19:11] tag (9 bits)
 -- A hit costs one clock: the tag check selects the way, the data BRAM is read
 -- at the next edge, and main_ok then compares the stored address. Each set has
 -- one LRU bit. Any loader write flushes the cache.
---
--- ROM self-check (debug): while loading, the bridge sums (word xor address) for
--- each region. When chk_start_i pulses (all files loaded), it reads both regions
--- back in 64-word bursts with the game held in reset, and reports the result on
--- chk_result_o (shown on the drive LED by mega65.vhd).
 --
 -- Bus rules (JTFRAME): a client holds *_cs and a stable address until *_ok.
 -- *_ok is only high while the stored data belongs to the current address.
@@ -81,15 +81,7 @@ entity sf2_hr_bridge is
       m_avm_burstcount_o    : out std_logic_vector( 7 downto 0);
       m_avm_readdata_i      : in  std_logic_vector(15 downto 0);
       m_avm_readdatavalid_i : in  std_logic;
-      m_avm_waitrequest_i   : in  std_logic;
-
-      error_o               : out std_logic;                     -- a read timed out (sticky, debug)
-
-      -- ROM self-check: after loading, read both regions back and compare checksums
-      chk_start_i           : in  std_logic;                     -- pulse: loading has finished
-      chk_busy_o            : out std_logic;                     -- hold the game in reset meanwhile
-      chk_result_o          : out std_logic_vector(2 downto 0)   -- 000 not run, 001 running, 010 pass,
-                                                                 -- 100 68000 ROM differs, 101 graphics differ
+      m_avm_waitrequest_i   : in  std_logic
    );
 end entity sf2_hr_bridge;
 
@@ -100,7 +92,7 @@ architecture synthesis of sf2_hr_bridge is
    constant C_SCR    : std_logic_vector(1 downto 0) := "10";
 
    -- Request side
-   type req_state_t is (R_IDLE, R_READ, R_WRITE, R_CHK_REQ, R_CHK_RD, R_CHK_DATA);
+   type req_state_t is (R_IDLE, R_READ, R_WRITE);
    signal rstate     : req_state_t := R_IDLE;
    signal rclient    : std_logic_vector(1 downto 0) := C_MAIN;  -- client of the read being issued
 
@@ -114,7 +106,6 @@ architecture synthesis of sf2_hr_bridge is
    signal q_push     : std_logic;
    signal q_pop      : std_logic;
    signal beat       : unsigned(2 downto 0) := (others => '0');  -- beat within the burst at the head
-   signal timeout    : unsigned(15 downto 0) := (others => '0');
 
    signal main_pend  : std_logic := '0';
    signal obj_pend   : std_logic := '0';
@@ -154,28 +145,16 @@ architecture synthesis of sf2_hr_bridge is
    signal obj_tag    : std_logic_vector(22 downto 3) := (others => '0');
    signal obj_val    : std_logic := '0';
    signal obj_req    : std_logic_vector(22 downto 3) := (others => '0');
-   signal scr_row    : row_t := (others => (others => '0'));
-   signal scr_tag    : std_logic_vector(22 downto 3) := (others => '0');
+   -- scr rows are 8 words: a 32x32 tile row is four 32-bit reads (address bits 3:2)
+   type row8_t is array (0 to 7) of std_logic_vector(15 downto 0);
+   signal scr_row    : row8_t := (others => (others => '0'));
+   signal scr_tag    : std_logic_vector(22 downto 4) := (others => '0');
    signal scr_val    : std_logic := '0';
-   signal scr_req    : std_logic_vector(22 downto 3) := (others => '0');
+   signal scr_req    : std_logic_vector(22 downto 4) := (others => '0');
+   signal scr_sel    : natural range 0 to 3;
    signal obj_hit    : std_logic;
    signal scr_hit    : std_logic;
 
-   -- ROM self-check. Checksum = sum over all words of (data xor low 16 address bits), mod 2^32,
-   -- so a word at the wrong address is caught as well as a wrong word.
-   constant C_CHK_BURST : natural := 64;
-   signal ld_sum_m   : unsigned(31 downto 0) := (others => '0');
-   signal ld_sum_g   : unsigned(31 downto 0) := (others => '0');
-   signal ld_cnt_m   : unsigned(21 downto 0) := (others => '0');
-   signal ld_cnt_g   : unsigned(21 downto 0) := (others => '0');
-   signal chk_pend   : std_logic := '0';
-   signal chk_gfx    : std_logic := '0';                         -- region being checked
-   signal chk_idx    : unsigned(21 downto 0) := (others => '0'); -- word index in the region
-   signal chk_beat   : unsigned(6 downto 0) := (others => '0');
-   signal chk_sum    : unsigned(31 downto 0) := (others => '0');
-   signal chk_res    : std_logic_vector(2 downto 0) := "000";
-   signal chk_xa_m   : unsigned(21 downto 0);                    -- HyperRAM word address being summed
-   signal chk_xa_g   : unsigned(21 downto 0);
 
 begin
 
@@ -192,7 +171,7 @@ begin
    q_head  <= q(to_integer(q_rd));
    rd_addr <= m_hit1 & main_addr_i(10 downto 1);
    wr_addr <= fill_way & std_logic_vector(to_unsigned(fill_set, 7)) & std_logic_vector(beat);
-   wr_en   <= '1' when m_avm_readdatavalid_i = '1' and rstate /= R_CHK_DATA and q_head = C_MAIN else '0';
+   wr_en   <= '1' when m_avm_readdatavalid_i = '1' and q_head = C_MAIN else '0';
    flush   <= '1' when rstate = R_IDLE and q_cnt = 0 and ld_valid_i = '1' else '0';
 
    p_cache_ram : process (clk_i)
@@ -217,24 +196,21 @@ begin
    end process p_cache_hit;
 
    obj_hit  <= obj_val when obj_tag = obj_addr_i(22 downto 3) else '0';
-   scr_hit  <= scr_val when scr_tag = scr_addr_i(22 downto 3) else '0';
+   scr_hit  <= scr_val when scr_tag = scr_addr_i(22 downto 4) else '0';
+   scr_sel  <= to_integer(unsigned(scr_addr_i(3 downto 2)));
 
    main_ok_o   <= main_cs_i and main_hq when main_aq = main_addr_i else '0';
    obj_ok_o    <= obj_hit;
    scr_ok_o    <= scr_cs_i and scr_hit;
    main_data_o <= rd_q;
    obj_data_o  <= obj_row(3) & obj_row(2) when obj_addr_i(2) = '1' else obj_row(1) & obj_row(0);
-   scr_data_o  <= scr_row(3) & scr_row(2) when scr_addr_i(2) = '1' else scr_row(1) & scr_row(0);
+   scr_data_o  <= scr_row(2*scr_sel + 1) & scr_row(2*scr_sel);
 
    m_avm_byteenable_o <= "11";
-   chk_result_o       <= chk_res;
-   chk_busy_o         <= '1' when chk_res = "001" else '0';
-   chk_xa_m           <= to_unsigned(G_MAIN_BASE, 22) + chk_idx;
-   chk_xa_g           <= to_unsigned(G_GFX_BASE, 22) + chk_idx;
 
    q_push <= '1' when rstate = R_READ and m_avm_waitrequest_i = '0' else '0';
-   q_pop  <= '1' when m_avm_readdatavalid_i = '1' and rstate /= R_CHK_DATA and q_cnt /= 0 and
-                      ((q_head = C_MAIN and beat = 7) or (q_head /= C_MAIN and beat = 3)) else '0';
+   q_pop  <= '1' when m_avm_readdatavalid_i = '1' and q_cnt /= 0 and
+                      ((q_head /= C_OBJ and beat = 7) or (q_head = C_OBJ and beat = 3)) else '0';
 
    p_fsm : process (clk_i)
    begin
@@ -245,14 +221,10 @@ begin
             lru(m_set) <= m_hit0;                  -- replace the other way next time
          end if;
 
-         if chk_start_i = '1' then
-            chk_pend <= '1';
-         end if;
-
          ------------------------------------------------------------------------------------
          -- Return side: data of the burst at the head of the queue
          ------------------------------------------------------------------------------------
-         if m_avm_readdatavalid_i = '1' and rstate /= R_CHK_DATA and q_cnt /= 0 then
+         if m_avm_readdatavalid_i = '1' and q_cnt /= 0 then
             beat <= beat + 1;
             case q_head is
                when C_MAIN =>                     -- the word goes to cdata (p_cache_ram)
@@ -280,26 +252,17 @@ begin
                      obj_pend <= '0';
                   end if;
                when others =>
-                  scr_row(to_integer(beat(1 downto 0))) <= m_avm_readdata_i;
+                  scr_row(to_integer(beat)) <= m_avm_readdata_i;
                   if beat = 0 then
                      scr_val <= '0';
                   end if;
-                  if beat = 3 then
+                  if beat = 7 then
                      beat     <= (others => '0');
                      scr_tag  <= scr_req;
                      scr_val  <= '1';
                      scr_pend <= '0';
                   end if;
             end case;
-         end if;
-
-         -- Timeout: a burst in flight that gets no data for 65536 clocks (debug LED)
-         if q_cnt = 0 or m_avm_readdatavalid_i = '1' then
-            timeout <= (others => '0');
-         elsif timeout /= x"FFFF" then
-            timeout <= timeout + 1;
-         else
-            error_o <= '1';
          end if;
 
          ------------------------------------------------------------------------------------
@@ -321,25 +284,9 @@ begin
                   m_avm_writedata_o  <= ld_data_i;
                   m_avm_burstcount_o <= x"01";
                   ld_ready_o         <= '1';                -- taken: the loader drops ld_valid
-                  if unsigned(ld_addr_i) >= G_GFX_BASE then
-                     ld_sum_g <= ld_sum_g + unsigned(ld_data_i xor ld_addr_i(15 downto 0));
-                     ld_cnt_g <= ld_cnt_g + 1;
-                  else
-                     ld_sum_m <= ld_sum_m + unsigned(ld_data_i xor ld_addr_i(15 downto 0));
-                     ld_cnt_m <= ld_cnt_m + 1;
-                  end if;
                   rstate             <= R_WRITE;
                elsif ld_valid_i = '1' then
                   null;                                     -- wait for the reads in flight
-               elsif chk_pend = '1' then
-                  if q_cnt = 0 then
-                     chk_pend <= '0';
-                     chk_res  <= "001";
-                     chk_gfx  <= '0';
-                     chk_idx  <= (others => '0');
-                     chk_sum  <= (others => '0');
-                     rstate   <= R_CHK_REQ;
-                  end if;
                elsif main_cs_i = '1' and m_hit = '0' and main_pend = '0' then
                   -- refill the line into the least recently used way (an invalid way first)
                   if val0(m_set) = '0' then
@@ -369,11 +316,11 @@ begin
                   rstate             <= R_READ;
                elsif scr_cs_i = '1' and scr_hit = '0' and scr_pend = '0' then
                   rclient            <= C_SCR;
-                  scr_req            <= scr_addr_i(22 downto 3);
+                  scr_req            <= scr_addr_i(22 downto 4);
                   m_avm_read_o       <= '1';
                   m_avm_address_o    <= std_logic_vector(to_unsigned(G_GFX_BASE, 32) +
-                                                         unsigned(std_logic_vector'(scr_addr_i(22 downto 3) & "00")));
-                  m_avm_burstcount_o <= x"04";
+                                                         unsigned(std_logic_vector'(scr_addr_i(22 downto 4) & "000")));
+                  m_avm_burstcount_o <= x"08";
                   scr_pend           <= '1';
                   rstate             <= R_READ;
                end if;
@@ -398,57 +345,6 @@ begin
                   rstate        <= R_IDLE;
                end if;
 
-            when R_CHK_REQ =>
-               if chk_gfx = '0' and chk_idx >= ld_cnt_m then
-                  if chk_sum /= ld_sum_m then
-                     chk_res <= "100";
-                     rstate  <= R_IDLE;
-                  else
-                     chk_gfx <= '1';
-                     chk_idx <= (others => '0');
-                     chk_sum <= (others => '0');
-                  end if;
-               elsif chk_gfx = '1' and chk_idx >= ld_cnt_g then
-                  if chk_sum /= ld_sum_g then
-                     chk_res <= "101";
-                  else
-                     chk_res <= "010";
-                  end if;
-                  rstate <= R_IDLE;
-               else
-                  m_avm_read_o       <= '1';
-                  if chk_gfx = '0' then
-                     m_avm_address_o <= std_logic_vector(to_unsigned(G_MAIN_BASE, 32) + chk_idx);
-                  else
-                     m_avm_address_o <= std_logic_vector(to_unsigned(G_GFX_BASE, 32) + chk_idx);
-                  end if;
-                  m_avm_burstcount_o <= std_logic_vector(to_unsigned(C_CHK_BURST, 8));
-                  chk_beat           <= (others => '0');
-                  rstate             <= R_CHK_RD;
-               end if;
-
-            when R_CHK_RD =>
-               if m_avm_waitrequest_i = '0' then
-                  m_avm_read_o <= '0';
-                  rstate       <= R_CHK_DATA;
-               end if;
-
-            when R_CHK_DATA =>
-               if m_avm_readdatavalid_i = '1' then
-                  chk_beat <= chk_beat + 1;
-                  chk_idx  <= chk_idx + 1;
-                  -- the last burst can run past the end of the file: those words don't count
-                  if (chk_gfx = '0' and chk_idx < ld_cnt_m) or (chk_gfx = '1' and chk_idx < ld_cnt_g) then
-                     if chk_gfx = '0' then
-                        chk_sum <= chk_sum + (unsigned(m_avm_readdata_i) xor chk_xa_m(15 downto 0));
-                     else
-                        chk_sum <= chk_sum + (unsigned(m_avm_readdata_i) xor chk_xa_g(15 downto 0));
-                     end if;
-                  end if;
-                  if chk_beat = C_CHK_BURST - 1 then
-                     rstate <= R_CHK_REQ;
-                  end if;
-               end if;
          end case;
          end if;
 
@@ -476,7 +372,6 @@ begin
             val1          <= (others => '0');
             obj_val       <= '0';
             scr_val       <= '0';
-            error_o       <= '0';
             if rstate = R_READ and m_avm_waitrequest_i = '1' then
                -- the read was not taken: nothing will come back for it
                case rclient is
@@ -484,10 +379,6 @@ begin
                   when C_OBJ  => obj_pend  <= '0';
                   when others => scr_pend  <= '0';
                end case;
-            end if;
-            if chk_res = "001" then
-               chk_res  <= "000";                  -- a check cut short by a reset: run it again
-               chk_pend <= '1';
             end if;
          end if;
       end if;

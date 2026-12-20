@@ -39,6 +39,11 @@ architecture sim of tb_sf2_mem is
    signal rst      : std_logic := '1';
    signal done     : boolean := false;
    signal nwrites  : natural := 0;
+   signal chk_start, chk_busy : std_logic := '0';
+   signal chk_res  : std_logic_vector(2 downto 0);
+   signal corrupt  : boolean := false;
+   signal nreads   : natural := 0;
+   signal maxq     : natural := 0;
 
    type mem_t is array (0 to 2**22 - 1) of std_logic_vector(15 downto 0);
 begin
@@ -61,15 +66,18 @@ begin
                 ld_valid_i => ld_valid, ld_addr_i => ld_addr, ld_data_i => ld_data, ld_ready_o => ld_ready,
                 m_avm_write_o => wr, m_avm_read_o => rd, m_avm_address_o => addr, m_avm_writedata_o => wdata,
                 m_avm_byteenable_o => open, m_avm_burstcount_o => bcnt, m_avm_readdata_i => rdata,
-                m_avm_readdatavalid_i => rdv, m_avm_waitrequest_i => wreq, error_o => err);
+                m_avm_readdatavalid_i => rdv, m_avm_waitrequest_i => wreq, error_o => err,
+                chk_start_i => chk_start, chk_busy_o => chk_busy, chk_result_o => chk_res);
 
-   -- Avalon memory: waitrequest every other cycle, read latency 12 cycles
+   -- Avalon memory: waitrequest every other cycle, read latency 12 cycles, pipelined
+   -- reads (bursts are queued and returned in order, like the HyperRAM controller)
    p_mem : process (clk)
+      type nat_arr is array (0 to 15) of natural;
       variable mem   : mem_t;
       variable t     : natural := 0;
-      variable q_a   : natural;
-      variable q_n   : natural := 0;
-      variable q_at  : natural;
+      variable qa, qn, qt : nat_arr;
+      variable qw, qr, qc : natural := 0;
+      variable inflight   : natural := 0;
    begin
       if rising_edge(clk) then
          t := t + 1;
@@ -78,12 +86,24 @@ begin
             mem(to_integer(unsigned(addr(21 downto 0)))) := wdata;
             nwrites <= nwrites + 1;
          end if;
+         if corrupt then
+            mem(C_GFX + 5) := x"DEAD";
+         end if;
          if rd = '1' and wreq = '0' then
-            q_a := to_integer(unsigned(addr(21 downto 0))); q_n := to_integer(unsigned(bcnt)); q_at := t + 12;
+            qa(qw) := to_integer(unsigned(addr(21 downto 0)));
+            qn(qw) := to_integer(unsigned(bcnt));
+            qt(qw) := t + 12;
+            qw := (qw + 1) mod 16; qc := qc + 1;
+            nreads <= nreads + 1;
          end if;
-         if q_n > 0 and t >= q_at then
-            rdata <= mem(q_a); rdv <= '1'; q_a := q_a + 1; q_n := q_n - 1;
+         if qc > 0 and t >= qt(qr) then
+            rdata <= mem(qa(qr)); rdv <= '1';
+            qa(qr) := qa(qr) + 1; qn(qr) := qn(qr) - 1;
+            if qn(qr) = 0 then
+               qr := (qr + 1) mod 16; qc := qc - 1;
+            end if;
          end if;
+         if qc > maxq then maxq <= qc; end if;
          if t mod 2 = 0 then wreq <= '1'; else wreq <= '0'; end if;
       end if;
    end process;
@@ -105,6 +125,16 @@ begin
       for i in 0 to 63 loop qwrite(0, i, i); end loop;
       for i in 0 to 63 loop qwrite(1, i, 16#80# + i); end loop;
       wait for 2 us;
+
+      -- ROM self-check: both regions read back and match
+      assert chk_res = "000" report "check ran before it was started" severity error;
+      wait until rising_edge(clk); chk_start <= '1';
+      wait until rising_edge(clk); chk_start <= '0';
+      wait until rising_edge(clk);
+      wait until rising_edge(clk);
+      assert chk_busy = '1' report "check did not start" severity error;
+      wait until rising_edge(clk) and chk_busy = '0';
+      assert chk_res = "010" report "check result " & to_string(chk_res) & ", expected 010" severity error;
 
       wait until rising_edge(clk);
       main_addr <= std_logic_vector(to_unsigned(3, 21)); main_cs <= '1';
@@ -145,6 +175,38 @@ begin
       scr_addr <= std_logic_vector(to_unsigned(15, 21)); scr_cs <= '1';
       wait until rising_edge(clk) and scr_ok = '1';
       assert scr_data = x"BFBEBDBC" report "scr @60 = " & to_hstring(scr_data) severity error;
+
+      -- all three clients at once: main refill, obj row and scr row in flight together
+      scr_cs <= '0';
+      wait until rising_edge(clk);
+      main_addr <= std_logic_vector(to_unsigned(16#13#, 21)); main_cs <= '1';
+      obj_addr  <= std_logic_vector(to_unsigned(2, 21));
+      scr_addr  <= std_logic_vector(to_unsigned(7, 21)); scr_cs <= '1';
+      for k in 0 to 200 loop
+         wait until rising_edge(clk);
+         exit when main_ok = '1' and obj_ok = '1' and scr_ok = '1';
+      end loop;
+      assert main_ok = '1' and obj_ok = '1' and scr_ok = '1' report "concurrent reads did not all finish" severity error;
+      assert main_data = x"2627" report "main word 0x13 = " & to_hstring(main_data) severity error;
+      assert obj_data = x"8B8A8988" report "obj @8 = " & to_hstring(obj_data) severity error;
+      assert scr_data = x"9F9E9D9C" report "scr @28 = " & to_hstring(scr_data) severity error;
+      assert maxq >= 2 report "never more than one read in flight" severity error;
+      -- the other half of each row is already buffered
+      obj_addr <= std_logic_vector(to_unsigned(3, 21));
+      scr_addr <= std_logic_vector(to_unsigned(6, 21));
+      wait for 1 ps;
+      assert obj_ok = '1' and obj_data = x"8F8E8D8C" report "obj second half not a hit: " & to_hstring(obj_data) severity error;
+      assert scr_ok = '1' and scr_data = x"9B9A9998" report "scr second half not a hit: " & to_hstring(scr_data) severity error;
+      report "max reads in flight: " & integer'image(maxq);
+
+      -- corrupt one graphics word: the check must report 101
+      main_cs <= '0'; scr_cs <= '0';
+      corrupt <= true;
+      wait until rising_edge(clk); corrupt <= false; chk_start <= '1';
+      wait until rising_edge(clk); chk_start <= '0';
+      wait until rising_edge(clk) and chk_busy = '1';
+      wait until rising_edge(clk) and chk_busy = '0';
+      assert chk_res = "101" report "corrupt check result " & to_string(chk_res) & ", expected 101" severity error;
 
       assert err = '0' report "bridge timeout" severity error;
       assert nwrites = 64 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 64" severity error;

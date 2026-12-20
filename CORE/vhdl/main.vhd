@@ -97,7 +97,8 @@ entity main is
       hr_readdata_i           : in  std_logic_vector(15 downto 0);
       hr_readdatavalid_i      : in  std_logic;
       hr_waitrequest_i        : in  std_logic;
-      hr_error_o              : out std_logic                       -- a HyperRAM read timed out (debug LED)
+      hr_error_o              : out std_logic;                      -- a HyperRAM read timed out (debug LED)
+      rom_check_o             : out std_logic_vector(2 downto 0)    -- ROM self-check result (see sf2_hr_bridge.vhd)
    );
 end entity main;
 
@@ -115,12 +116,12 @@ constant m65_up_crsr     : integer := 73; -- Up
 constant m65_vert_crsr   : integer := 7;  -- Down
 constant m65_left_crsr   : integer := 74; -- Left
 constant m65_horz_crsr   : integer := 2;  -- Right
-constant m65_z           : integer := 12; -- Light punch
-constant m65_x           : integer := 23; -- Medium punch
-constant m65_c           : integer := 20; -- Heavy punch
-constant m65_a           : integer := 10; -- Light kick
-constant m65_s           : integer := 13; -- Medium kick
-constant m65_d           : integer := 18; -- Heavy kick
+constant m65_z           : integer := 12; -- Light kick
+constant m65_x           : integer := 23; -- Medium kick
+constant m65_c           : integer := 20; -- Heavy kick
+constant m65_a           : integer := 10; -- Light punch
+constant m65_s           : integer := 13; -- Medium punch
+constant m65_d           : integer := 18; -- Heavy punch
 constant m65_capslock    : integer := 72; -- Pause
 
 signal reset             : std_logic;
@@ -171,6 +172,8 @@ signal ld_valid          : std_logic;
 signal ld_addr           : std_logic_vector(21 downto 0);
 signal ld_data           : std_logic_vector(15 downto 0);
 signal ld_ready          : std_logic;
+signal load_done         : std_logic;
+signal chk_busy          : std_logic;
 
 begin
 
@@ -228,7 +231,7 @@ begin
                          (pot2_y_i(7) = '0' and pot_armed(4) = '1') else '1';
 
    -- {HK, MK, LK, HP, MP, LP, up, down, left, right}: JTFRAME buttons 1-6 in MRA order
-   -- (LP,MP,SP,LK,MK,HK). Joystick fire = light punch, second fire = light kick.
+   -- (LP,MP,SP,LK,MK,HK). Joystick fire = light punch (A), second fire = light kick (Z).
    joystick1 <= keyboard_n(m65_c) &
                 keyboard_n(m65_x) &
                 (keyboard_n(m65_z) and fire2_1_n) &
@@ -319,6 +322,8 @@ begin
          dn_snd_we      => dn_snd_wr_i,
          dn_pcm_we      => dn_pcm_wr_i,
          dn_hdr_we      => dn_cfg_wr_i,
+         load_done      => load_done,
+         hold           => chk_busy,
 
          main_addr      => main_addr,
          main_cs        => main_cs,
@@ -403,7 +408,10 @@ begin
          m_avm_readdata_i      => hr_readdata_i,
          m_avm_readdatavalid_i => hr_readdatavalid_i,
          m_avm_waitrequest_i   => hr_waitrequest_i,
-         error_o               => hr_error_o
+         error_o               => hr_error_o,
+         chk_start_i           => load_done,
+         chk_busy_o            => chk_busy,
+         chk_result_o          => rom_check_o
       ); -- i_hr_bridge
 
    ---------------------------------------------------------------------------------------------

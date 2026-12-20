@@ -263,6 +263,7 @@ signal qnice_dn_snd_wr         : std_logic;
 signal qnice_dn_pcm_wr         : std_logic;
 signal qnice_dn_cfg_wr         : std_logic;
 signal qnice_dn_wait           : std_logic;
+signal main_rom_check         : std_logic_vector(2 downto 0);
 
 
 begin
@@ -347,8 +348,15 @@ begin
 
    -- Debug: the drive LED lights red if a word read back from HyperRAM did not match the test pattern.
    -- It stays on until the next reset.
-   main_drive_led_o     <= main_hr_error;
-   main_drive_led_col_o <= x"FF0000";
+   -- Drive LED (debug): ROM self-check after loading, then HyperRAM read timeouts
+   --    yellow = check running, green = both ROM regions read back correctly,
+   --    red = 68000 ROM differs, magenta = graphics ROM differs, blue = a HyperRAM read timed out
+   main_drive_led_o     <= '1' when main_hr_error = '1' or main_rom_check /= "000" else '0';
+   main_drive_led_col_o <= x"0000FF" when main_hr_error = '1'     else
+                           x"FFFF00" when main_rom_check = "001"  else
+                           x"00FF00" when main_rom_check = "010"  else
+                           x"FF0000" when main_rom_check = "100"  else
+                           x"FF00FF";
 
    -- main.vhd contains the actual MiSTer core
    i_main : entity work.main
@@ -426,7 +434,8 @@ begin
          hr_readdata_i        => main_hr_readdata,
          hr_readdatavalid_i   => main_hr_readdatavalid,
          hr_waitrequest_i     => main_hr_waitrequest,
-         hr_error_o           => main_hr_error
+         hr_error_o           => main_hr_error,
+         rom_check_o          => main_rom_check
       ); -- i_main
 
    -- Registered in the video clock domain

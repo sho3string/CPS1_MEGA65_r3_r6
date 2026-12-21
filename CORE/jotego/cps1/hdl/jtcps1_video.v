@@ -79,6 +79,15 @@ module jtcps1_video(
     input      [31:0]  rom1_data,
     output             rom1_cs,
     input              rom1_ok,
+    // MEGA65: scroll2 and scroll3 have their own ROM ports (rom1 = scroll1)
+    output     [20:0]  rom2_addr,
+    input      [31:0]  rom2_data,
+    output             rom2_cs,
+    input              rom2_ok,
+    output     [20:0]  rom3_addr,
+    input      [31:0]  rom3_data,
+    output             rom3_cs,
+    input              rom3_ok,
 
     output     [20:0]  rom0_addr,
     output     [ 1:0]  rom0_bank,
@@ -126,10 +135,10 @@ localparam OBJW=9, BLNK_DLY=4;
 
 wire [    11:0] pal_addr, merge_pxl, final_pxl;
 wire [    10:0] scr1_pxl, scr2_pxl, scr3_pxl;
-wire [    19:0] rom1_row, rom0_row;
+wire [    19:0] rom1_row, rom0_row, rom2_row, rom3_row;
 wire [    12:0] star1_row, star0_row;
 wire [     6:0] star1_pxl, star0_pxl;
-wire            rom1_half, rom0_half, star_bank;
+wire            rom1_half, rom0_half, star_bank, rom2_half, rom3_half;
 wire [     8:0] vrender1;
 wire [    15:0] ppu_ctrl, pal_raw;
 wire [    17:1] vram_pal_addr;
@@ -155,8 +164,8 @@ wire       [ 5:0]  game;
 wire       [15:0]  bank_offset;
 wire       [15:0]  bank_mask;
 
-wire       [ 7:0]  tile_addr;
-wire       [15:0]  tile_data, row_scr;
+wire       [ 7:0]  tile_addr, tile2_addr, tile3_addr;
+wire       [15:0]  tile_data, row_scr, tile2_data, tile3_data;
 wire       [ 9:0]  obj_cache_addr;
 wire               obj_dma_ok;
 wire       [15:0]  objtable_data;
@@ -167,6 +176,8 @@ wire               star1_precs, star0_precs;
 wire               line_inc, VB, HB;
 
 assign rom1_addr  = { rom1_row, rom1_half };
+assign rom2_addr  = { rom2_row, rom2_half };
+assign rom3_addr  = { rom3_row, rom3_half };
 assign rom0_addr  = { rom0_row, rom0_half };
 assign star0_addr = { star_bank, 5'd0, star0_row, 1'b0 };
 assign star1_addr = { star_bank, 5'd0, star1_row, 1'b1 };
@@ -232,6 +243,10 @@ jtcps1_dma u_dma(
 
     .tile_addr      ( tile_addr         ),
     .tile_data      ( tile_data         ),
+    .tile2_addr     ( tile2_addr        ),
+    .tile2_data     ( tile2_data        ),
+    .tile3_addr     ( tile3_addr        ),
+    .tile3_data     ( tile3_data        ),
 
     .scrdma_en      ( scrdma_en         ),
     .vram1_base     ( vram1_base        ),
@@ -440,12 +455,26 @@ jtcps1_scroll u_scroll(
 
     .tile_addr  ( tile_addr     ),
     .tile_data  ( tile_data     ),
+    .tile2_addr ( tile2_addr    ),
+    .tile2_data ( tile2_data    ),
+    .tile3_addr ( tile3_addr    ),
+    .tile3_data ( tile3_data    ),
 
     .rom_addr   ( rom1_row      ),
     .rom_data   ( rom1_data     ),
     .rom_cs     ( rom1_cs       ),
     .rom_ok     ( rom1_ok       ),
     .rom_half   ( rom1_half     ),
+    .rom2_addr  ( rom2_row      ),
+    .rom2_data  ( rom2_data     ),
+    .rom2_cs    ( rom2_cs       ),
+    .rom2_ok    ( rom2_ok       ),
+    .rom2_half  ( rom2_half     ),
+    .rom3_addr  ( rom3_row      ),
+    .rom3_data  ( rom3_data     ),
+    .rom3_cs    ( rom3_cs       ),
+    .rom3_ok    ( rom3_ok       ),
+    .rom3_half  ( rom3_half     ),
 
     .star0_addr ( star0_row     ),
     .star0_data ( star0_data    ),
@@ -469,6 +498,12 @@ jtcps1_scroll u_scroll(
 assign rom1_cs    = 1'b0;
 assign rom1_row   = 20'd0;
 assign rom1_half  = 1'b0;
+assign rom2_cs    = 1'b0;
+assign rom2_row   = 20'd0;
+assign rom2_half  = 1'b0;
+assign rom3_cs    = 1'b0;
+assign rom3_row   = 20'd0;
+assign rom3_half  = 1'b0;
 assign star0_row  = 13'd0;
 assign star1_row  = 13'd0;
 assign scr1_pxl   = 11'h1ff;

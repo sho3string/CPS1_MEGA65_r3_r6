@@ -33,6 +33,11 @@ module jtcps1_dma(
 
     input      [ 7:0]  tile_addr,
     output     [15:0]  tile_data,
+    // MEGA65: read ports for the scroll2 and scroll3 tile engines
+    input      [ 7:0]  tile2_addr,
+    output     [15:0]  tile2_data,
+    input      [ 7:0]  tile3_addr,
+    output     [15:0]  tile3_data,
 
     input              objdma_en,
     input      [15:0]  vram_obj_base,
@@ -92,7 +97,7 @@ reg  [ TASKW-1:0] tasks, step_task, cur_task;
 reg         last_HB, line_req, last_pal_dma_ok, pal_busy;
 reg  [ 5:0] pal_enable_mask;
 reg         pal_seen_enabled;
-reg         rd_bank, wr_bank, adv, check_adv;
+reg         rd_bank, rd2_bank, rd3_bank, wr_bank, adv, check_adv;
 reg         rd_obj_bank, wr_obj_bank;
 reg         scr_wr, obj_wr, pal_wr;
 reg         obj_fill, obj_end, fill_found, fill_en;
@@ -121,6 +126,12 @@ always @(*) begin
     rd_bank = !tile_addr[7]          ? active[0] : (
               tile_addr <= LAST_SCR2 ? active[1] :
                                        active[2]);
+    rd2_bank = !tile2_addr[7]          ? active[0] : (
+              tile2_addr <= LAST_SCR2 ? active[1] :
+                                       active[2]);
+    rd3_bank = !tile3_addr[7]          ? active[0] : (
+              tile3_addr <= LAST_SCR2 ? active[1] :
+                                       active[2]);
 end
 
 always @(*) begin
@@ -143,6 +154,34 @@ jtframe_dual_ram #(.DW(16), .AW(9)) u_tile_cache(
     .addr1  ( { rd_bank, tile_addr  } ),
     .we1    ( 1'b0          ),
     .q1     ( tile_data     )
+);
+
+// MEGA65: copy of the tile cache for the scroll2 engine
+jtframe_dual_ram #(.DW(16), .AW(9)) u_tile2_cache(
+    .clk0   ( clk           ),
+    .clk1   ( clk           ),
+    .data0  ( tile_din      ),
+    .addr0  ( { wr_bank, scr_wr_cnt   } ),
+    .we0    ( scr_wr        ),
+    .q0     (               ),
+    .data1  ( ~16'd0        ),
+    .addr1  ( { rd2_bank, tile2_addr } ),
+    .we1    ( 1'b0          ),
+    .q1     ( tile2_data    )
+);
+
+// MEGA65: copy of the tile cache for the scroll3 engine
+jtframe_dual_ram #(.DW(16), .AW(9)) u_tile3_cache(
+    .clk0   ( clk           ),
+    .clk1   ( clk           ),
+    .data0  ( tile_din      ),
+    .addr0  ( { wr_bank, scr_wr_cnt   } ),
+    .we0    ( scr_wr        ),
+    .q0     (               ),
+    .data1  ( ~16'd0        ),
+    .addr1  ( { rd3_bank, tile3_addr } ),
+    .we1    ( 1'b0          ),
+    .q1     ( tile3_data    )
 );
 
 jtframe_dual_ram #(.DW(16), .AW(11)) u_obj_cache(

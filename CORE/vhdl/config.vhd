@@ -77,12 +77,12 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 constant SCR_WELCOME : string :=
 
    "Street Fighter II (CPS1) for MEGA65\n" &
-   "Version 0.10, bring-up build\n\n" &
+   "Version 0.15b, bring-up build\n\n" &
    "Based on Jotego's jtcps1 core.\n" &
    "68000 program and graphics are read\n" &
    "from HyperRAM (68000 through a cache,\n" &
    "graphics in whole-row bursts, up to\n" &
-   "three reads in flight).\n\n" &
+   "five reads in flight).\n\n" &
    "Keys: cursor keys, A S D punch,\n" &
    "Z X C kick, 1 2 start, 5 6 coin,\n" &
    "9 service, Caps Lock pause\n\n" &
@@ -197,7 +197,7 @@ constant SEL_CORENAME      : std_logic_vector(15 downto 0) := x"0200";
 
 -- Currently this is only used in the debug console. Use the welcome screen and the
 -- help system to display the name and version of your core to the end user
-constant CORENAME          : string := "STREET FIGHTER II V0.10";
+constant CORENAME          : string := "STREET FIGHTER II V0.15B";
 
 --------------------------------------------------------------------------------------------------------------------
 -- "Help" menu / Options menu  (Selectors 0x0300 .. 0x0312): DO NOT TOUCH

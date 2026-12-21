@@ -30,6 +30,12 @@ architecture sim of tb_sf2_mem is
    signal scr_addr : std_logic_vector(22 downto 2) := (others => '0');
    signal scr_data : std_logic_vector(31 downto 0);
    signal scr_ok   : std_logic;
+   type a3_t is array (2 to 3) of std_logic_vector(22 downto 2);
+   type d3_t is array (2 to 3) of std_logic_vector(31 downto 0);
+   signal sx_cs    : std_logic_vector(2 to 3) := (others => '0');
+   signal sx_addr  : a3_t := (others => (others => '0'));
+   signal sx_data  : d3_t;
+   signal sx_ok    : std_logic_vector(2 to 3);
 
    signal wr, rd, wreq, rdv : std_logic;
    signal addr     : std_logic_vector(31 downto 0);
@@ -59,6 +65,8 @@ begin
                 main_cs_i => main_cs, main_addr_i => main_addr, main_data_o => main_data, main_ok_o => main_ok,
                 obj_addr_i => obj_addr, obj_data_o => obj_data, obj_ok_o => obj_ok,
                 scr_cs_i => scr_cs, scr_addr_i => scr_addr, scr_data_o => scr_data, scr_ok_o => scr_ok,
+                scr2_cs_i => sx_cs(2), scr2_addr_i => sx_addr(2), scr2_data_o => sx_data(2), scr2_ok_o => sx_ok(2),
+                scr3_cs_i => sx_cs(3), scr3_addr_i => sx_addr(3), scr3_data_o => sx_data(3), scr3_ok_o => sx_ok(3),
                 ld_valid_i => ld_valid, ld_addr_i => ld_addr, ld_data_i => ld_data, ld_ready_o => ld_ready,
                 m_avm_write_o => wr, m_avm_read_o => rd, m_avm_address_o => addr, m_avm_writedata_o => wdata,
                 m_avm_byteenable_o => open, m_avm_burstcount_o => bcnt, m_avm_readdata_i => rdata,
@@ -115,7 +123,7 @@ begin
       wait for 100 ns;
       rst <= '0';
       for i in 0 to 63 loop qwrite(0, i, i); end loop;
-      for i in 0 to 63 loop qwrite(1, i, 16#80# + i); end loop;
+      for i in 0 to 383 loop qwrite(1, i, (16#80# + i) mod 256); end loop;
       wait for 2 us;
 
       wait until rising_edge(clk);
@@ -133,21 +141,36 @@ begin
       wait until rising_edge(clk);
       assert main_ok = '1' report "word 5 was not a one-clock cache hit" severity error;
       assert main_data = x"0A0B" report "main word 5 = " & to_hstring(main_data) severity error;
-      -- same set, two more tags: evicts the least recently used way (the line of word 3)
-      main_addr <= std_logic_vector(to_unsigned(16#400# + 1, 21));
-      wait until rising_edge(clk) and main_ok = '1';
-      main_addr <= std_logic_vector(to_unsigned(16#800# + 1, 21));
-      wait until rising_edge(clk) and main_ok = '1';
-      main_addr <= std_logic_vector(to_unsigned(16#400# + 2, 21));
+      -- 4 ways: lines 0x1000, 0x2000, 0x3000 (same set as line 0) fill the other ways
+      for k in 1 to 3 loop
+         main_addr <= std_logic_vector(to_unsigned(16#1000# * k + 1, 21));
+         wait until rising_edge(clk) and main_ok = '1';
+      end loop;
+      main_addr <= std_logic_vector(to_unsigned(6, 21));
       wait until rising_edge(clk);
       wait until rising_edge(clk);
-      assert main_ok = '1' report "line 0x400 should still be cached" severity error;
+      assert main_ok = '1' and main_data = x"0C0D" report "line 0 should still be cached (4 ways)" severity error;
+      -- a fifth tag evicts round robin: way 0 (line 0) first
+      main_addr <= std_logic_vector(to_unsigned(16#4000# + 1, 21));
+      wait until rising_edge(clk) and main_ok = '1';
+      main_addr <= std_logic_vector(to_unsigned(16#1000# + 2, 21));
+      wait until rising_edge(clk);
+      wait until rising_edge(clk);
+      assert main_ok = '1' report "line 0x1000 should still be cached" severity error;
       main_addr <= std_logic_vector(to_unsigned(7, 21));
       wait until rising_edge(clk);
       wait until rising_edge(clk);
       assert main_ok = '0' report "line 0 should have been evicted" severity error;
       wait until rising_edge(clk) and main_ok = '1';
       assert main_data = x"0E0F" report "main word 7 = " & to_hstring(main_data) severity error;
+      -- every loaded 68000 word reads back right through the cache
+      for a in 0 to 31 loop
+         main_addr <= std_logic_vector(to_unsigned(a, 21));
+         wait until rising_edge(clk);
+         while main_ok /= '1' loop wait until rising_edge(clk); end loop;
+         assert main_data = std_logic_vector(to_unsigned(2*a, 8)) & std_logic_vector(to_unsigned(2*a + 1, 8))
+            report "main word " & integer'image(a) & " = " & to_hstring(main_data) severity error;
+      end loop;
       main_cs <= '0';
 
       obj_addr <= std_logic_vector(to_unsigned(1, 21));
@@ -162,7 +185,7 @@ begin
       scr_cs <= '0';
       wait until rising_edge(clk);
       main_addr <= std_logic_vector(to_unsigned(16#13#, 21)); main_cs <= '1';
-      obj_addr  <= std_logic_vector(to_unsigned(2, 21));
+      obj_addr  <= std_logic_vector(to_unsigned(32, 21));     -- tile 1, row 0, half 0
       scr_addr  <= std_logic_vector(to_unsigned(7, 21)); scr_cs <= '1';
       for k in 0 to 200 loop
          wait until rising_edge(clk);
@@ -170,16 +193,17 @@ begin
       end loop;
       assert main_ok = '1' and obj_ok = '1' and scr_ok = '1' report "concurrent reads did not all finish" severity error;
       assert main_data = x"2627" report "main word 0x13 = " & to_hstring(main_data) severity error;
-      assert obj_data = x"8B8A8988" report "obj @8 = " & to_hstring(obj_data) severity error;
+      assert obj_data = x"03020100" report "obj @128 = " & to_hstring(obj_data) severity error;
       assert scr_data = x"9F9E9D9C" report "scr @28 = " & to_hstring(scr_data) severity error;
       assert maxq >= 2 report "never more than one read in flight" severity error;
       -- the other half of each row is already buffered
-      obj_addr <= std_logic_vector(to_unsigned(3, 21));
+      obj_addr <= std_logic_vector(to_unsigned(33, 21));
       scr_addr <= std_logic_vector(to_unsigned(6, 21));
       wait for 1 ps;
-      assert obj_ok = '1' and obj_data = x"8F8E8D8C" report "obj second half not a hit: " & to_hstring(obj_data) severity error;
+      assert obj_ok = '0' report "obj_ok must drop while the cache reads the new address" severity error;
       assert scr_ok = '0' report "scr_ok must drop while the cache reads the new address" severity error;
       wait until rising_edge(clk); wait for 1 ps;
+      assert obj_ok = '1' and obj_data = x"07060504" report "obj second half not a one-clock hit: " & to_hstring(obj_data) severity error;
       assert scr_ok = '1' and scr_data = x"9B9A9998" report "scr second half not a one-clock hit: " & to_hstring(scr_data) severity error;
       -- scr rows are 8 words: the first half of a 32-pixel row is cached too
       scr_addr <= std_logic_vector(to_unsigned(4, 21));
@@ -189,9 +213,73 @@ begin
       scr_addr <= std_logic_vector(to_unsigned(15, 21));
       wait until rising_edge(clk); wait for 1 ps;
       assert scr_ok = '1' and scr_data = x"BFBEBDBC" report "scr @60 not cached: " & to_hstring(scr_data) severity error;
+      -- the rest of the tile (the next lines) is cached too: row 15, half 1
+      obj_addr <= std_logic_vector(to_unsigned(63, 21));
+      wait until rising_edge(clk); wait for 1 ps;
+      assert obj_ok = '1' and obj_data = x"7F7E7D7C" report "obj tile row 15 not cached: " & to_hstring(obj_data) severity error;
+      -- every 32-bit word of two neighbouring cached tiles (0 and 1)
+      for a in 0 to 63 loop
+         obj_addr <= std_logic_vector(to_unsigned(a, 21));
+         wait until rising_edge(clk);
+         while obj_ok /= '1' loop wait until rising_edge(clk); end loop;
+         assert obj_data = std_logic_vector(to_unsigned((16#80# + 4*a + 3) mod 256, 8)) &
+                           std_logic_vector(to_unsigned((16#80# + 4*a + 2) mod 256, 8)) &
+                           std_logic_vector(to_unsigned((16#80# + 4*a + 1) mod 256, 8)) &
+                           std_logic_vector(to_unsigned((16#80# + 4*a    ) mod 256, 8))
+            report "obj @" & integer'image(4*a) & " = " & to_hstring(obj_data) severity error;
+      end loop;
+
+      -- V0.15: three scroll buses with their own caches, all clients at once
+      main_addr <= std_logic_vector(to_unsigned(16#4003#, 21)); main_cs <= '1';   -- miss (evicted line)
+      obj_addr  <= std_logic_vector(to_unsigned(64, 21));                          -- tile 2: miss
+      scr_addr  <= std_logic_vector(to_unsigned(40, 21)); scr_cs <= '1';           -- miss in scr1
+      sx_addr(2) <= std_logic_vector(to_unsigned(7, 21)); sx_cs(2) <= '1';         -- cached in scr1 only
+      sx_addr(3) <= std_logic_vector(to_unsigned(21, 21)); sx_cs(3) <= '1';
+      for k in 0 to 400 loop
+         wait until rising_edge(clk);
+         exit when main_ok = '1' and obj_ok = '1' and scr_ok = '1' and sx_ok = "11";
+      end loop;
+      assert main_ok = '1' and obj_ok = '1' and scr_ok = '1' and sx_ok = "11"
+         report "five concurrent reads did not all finish" severity error;
+      assert scr_data = x"23222120" report "scr1 @160 = " & to_hstring(scr_data) severity error;
+      assert sx_data(2) = x"9F9E9D9C" report "scr2 @28 = " & to_hstring(sx_data(2)) severity error;
+      assert sx_data(3) = x"D7D6D5D4" report "scr3 @84 = " & to_hstring(sx_data(3)) severity error;
+      assert obj_data = x"83828180" report "obj tile 2 = " & to_hstring(obj_data) severity error;
+      assert maxq >= 4 report "scroll buses not in flight together: " & integer'image(maxq) severity error;
+      main_cs <= '0';
+      -- the scroll engines hold cs between reads; every 32-bit word through each bus
+      for k in 0 to 2 loop
+         for a in 0 to 63 loop
+            if k = 0 then
+               scr_addr <= std_logic_vector(to_unsigned(a, 21));
+            else
+               sx_addr(k+1) <= std_logic_vector(to_unsigned(63 - a, 21));
+            end if;
+            wait until rising_edge(clk);
+            loop
+               exit when (k = 0 and scr_ok = '1') or (k > 0 and sx_ok(k+1) = '1');
+               wait until rising_edge(clk);
+            end loop;
+            if k = 0 then
+               assert scr_data = std_logic_vector(to_unsigned((16#80# + 4*a + 3) mod 256, 8)) &
+                                 std_logic_vector(to_unsigned((16#80# + 4*a + 2) mod 256, 8)) &
+                                 std_logic_vector(to_unsigned((16#80# + 4*a + 1) mod 256, 8)) &
+                                 std_logic_vector(to_unsigned((16#80# + 4*a    ) mod 256, 8))
+                  report "scr1 @" & integer'image(4*a) & " = " & to_hstring(scr_data) severity error;
+            else
+               assert sx_data(k+1) = std_logic_vector(to_unsigned((16#80# + 4*(63-a) + 3) mod 256, 8)) &
+                                     std_logic_vector(to_unsigned((16#80# + 4*(63-a) + 2) mod 256, 8)) &
+                                     std_logic_vector(to_unsigned((16#80# + 4*(63-a) + 1) mod 256, 8)) &
+                                     std_logic_vector(to_unsigned((16#80# + 4*(63-a)    ) mod 256, 8))
+                  report "scr" & integer'image(k+1) & " @" & integer'image(4*(63-a)) & " = " &
+                         to_hstring(sx_data(k+1)) severity error;
+            end if;
+         end loop;
+      end loop;
+      scr_cs <= '0'; sx_cs <= "00";
       report "max reads in flight: " & integer'image(maxq);
 
-      assert nwrites = 64 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 64" severity error;
+      assert nwrites = 224 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 224" severity error;
       report "tb_sf2_mem done";
       done <= true;
       wait;

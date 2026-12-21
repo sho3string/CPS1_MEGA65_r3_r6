@@ -81,6 +81,17 @@
     output   [22:2] scr_addr,
     input           scr_ok,
 
+    // MEGA65: scroll2 and scroll3 ROM ports (scr_* is scroll1)
+    input    [31:0] scr2_data,
+    output          scr2_cs,
+    output   [22:2] scr2_addr,
+    input           scr2_ok,
+
+    input    [31:0] scr3_data,
+    output          scr3_cs,
+    output   [22:2] scr3_addr,
+    input           scr3_ok,
+
     input    [31:0] star0_data,
     output          star0_cs,
     output   [22:2] star0_addr,

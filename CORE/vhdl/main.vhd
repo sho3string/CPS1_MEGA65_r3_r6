@@ -164,6 +164,14 @@ signal scr_addr          : std_logic_vector(22 downto 2);
 signal scr_cs            : std_logic;
 signal scr_data          : std_logic_vector(31 downto 0);
 signal scr_ok            : std_logic;
+signal scr2_addr         : std_logic_vector(22 downto 2);
+signal scr2_cs           : std_logic;
+signal scr2_data         : std_logic_vector(31 downto 0);
+signal scr2_ok           : std_logic;
+signal scr3_addr         : std_logic_vector(22 downto 2);
+signal scr3_cs           : std_logic;
+signal scr3_data         : std_logic_vector(31 downto 0);
+signal scr3_ok           : std_logic;
 
 -- ROM loader into HyperRAM
 signal ld_valid          : std_logic;
@@ -329,7 +337,15 @@ begin
          scr_addr       => scr_addr,
          scr_cs         => scr_cs,
          scr_data       => scr_data,
-         scr_ok         => scr_ok
+         scr_ok         => scr_ok,
+         scr2_addr      => scr2_addr,
+         scr2_cs        => scr2_cs,
+         scr2_data      => scr2_data,
+         scr2_ok        => scr2_ok,
+         scr3_addr      => scr3_addr,
+         scr3_cs        => scr3_cs,
+         scr3_data      => scr3_data,
+         scr3_ok        => scr3_ok
       ); -- i_game
 
    video_ce_o     <= pxl_cen;
@@ -389,6 +405,14 @@ begin
          scr_addr_i            => scr_addr,
          scr_data_o            => scr_data,
          scr_ok_o              => scr_ok,
+         scr2_cs_i             => scr2_cs,
+         scr2_addr_i           => scr2_addr,
+         scr2_data_o           => scr2_data,
+         scr2_ok_o             => scr2_ok,
+         scr3_cs_i             => scr3_cs,
+         scr3_addr_i           => scr3_addr,
+         scr3_data_o           => scr3_data,
+         scr3_ok_o             => scr3_ok,
          ld_valid_i            => ld_valid,
          ld_addr_i             => ld_addr,
          ld_data_i             => ld_data,

@@ -16,7 +16,9 @@
         (written from QNICE, read on clk48). Video RAM is in BRAM inside
         jtcps1_vram (macro CPS_VRAM).
 
-    In HyperRAM (main.vhd): 68000 ROM (main_*) and graphics (obj_*, scr_*).
+    In HyperRAM (main.vhd): 68000 ROM (main_*) and graphics (obj_*, scr*_*).
+    Each scroll layer has its own graphics bus (scr_ scroll1, scr2_, scr3_):
+    the three tile engines run in parallel (MEGA65 change in jtcps1_scroll).
     The star layers are not used by SF2, so star*_ok follows star*_cs with zero data.
 
     ROM buses follow the JTFRAME conventions: the game raises *_cs with a stable
@@ -85,7 +87,15 @@ module jtcps1_m65(
     output     [22:2] scr_addr,
     output            scr_cs,
     input      [31:0] scr_data,
-    input             scr_ok
+    input             scr_ok,
+    output     [22:2] scr2_addr,
+    output            scr2_cs,
+    input      [31:0] scr2_data,
+    input             scr2_ok,
+    output     [22:2] scr3_addr,
+    output            scr3_cs,
+    input      [31:0] scr3_data,
+    input             scr3_ok
 );
 
 // ---------------------------------------------------------------------------
@@ -295,6 +305,16 @@ jtcps1_game u_game(
     .scr_cs     ( scr_cs        ),
     .scr_addr   ( scr_addr      ),
     .scr_ok     ( scr_ok        ),
+
+    .scr2_data  ( scr2_data     ),
+    .scr2_cs    ( scr2_cs       ),
+    .scr2_addr  ( scr2_addr     ),
+    .scr2_ok    ( scr2_ok       ),
+
+    .scr3_data  ( scr3_data     ),
+    .scr3_cs    ( scr3_cs       ),
+    .scr3_addr  ( scr3_addr     ),
+    .scr3_ok    ( scr3_ok       ),
 
     .star0_data ( 32'd0         ),
     .star0_cs   ( star0_cs      ),

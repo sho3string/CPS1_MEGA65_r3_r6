@@ -1,4 +1,4 @@
-# Step 3: jtcps1 in the M2M shell (bring-up build, V0.10)
+# Step 3: jtcps1 in the M2M shell (bring-up build, V0.15)
 
 This build puts Jotego's jtcps1 inside MiSTer2MEGA65 (develop) with the
 simplest memory path that can work. Its job is to show that the core boots
@@ -69,6 +69,36 @@ at power-up.
   so repeated tile rows within a line (blank text tiles, sky, ground) don't
   touch HyperRAM and the sprites get more of it. scr_ok now comes one clock
   after an address change, like the 68000 cache.
+- V0.10 (R3): big improvement; streaks left only near the top of the screen.
+- V0.11: request priority obj > scr > 68000 (was 68000 first). The game logic
+  runs right after vblank, so the 68000 misses most while the top lines are
+  drawn. The 68000 waits on DTACK and JTFRAME recovers the lost cycles.
+- V0.11 (R3): no visible change. The clip shows the HUD timer (a sprite, drawn
+  last) cut into bands where Blanka overlaps it: the sprite engine runs out of
+  line time, one HyperRAM round trip per tile row.
+- V0.12: obj tile cache. A miss reads the whole 16x16 tile (64 words) into a
+  256-tile direct-mapped cache, so the tile's other 15 rows are hits on the
+  next lines. Bug: entries were sized 16 x 32 bit instead of 32 x 32 bit, so
+  each tile's lower half overwrote the next tile (sprites broken on the R3).
+- V0.13: V0.12 with the entry size fixed (8192 x 32 BRAM). The testbench now
+  checks every word of two neighbouring cached tiles (it fails on V0.12).
+- V0.13 (R3): sprites good. Horizontal lines remain at the top of the screen,
+  only on Guile's stage, where there are no sprites (the sky).
+- V0.14: 68000 cache 32 kB 4-way round robin (was 4 kB 2-way), and the 68000
+  first again (68000 > obj > scr). The CPS-A DMA (tile map rows, row scroll,
+  object table) takes the 68000 bus every line via BR/BG; a 68000 waiting on
+  a HyperRAM miss can't grant it, so the DMA runs late and the scroll layers
+  use stale row data. MAME trace: 0.06 misses/line vs 1.41 with 4 kB.
+- V0.14 (R3): no change to the lines in Guile's sky (theory was wrong).
+- V0.15: the real cause. jtcps1 draws scroll1, scroll2, scroll3 one after the
+  other with one tile engine that waits on every ROM read and is aborted at
+  the start of the next line (`stop` = end of HBlank). Lines with many
+  different tiles (HUD text over the detailed clouds) ran out of time and
+  kept parts of an older line. Now each layer has its own tile engine
+  (jtcps1_scroll, MEGA65 change), its own tile map read port (copies of the
+  tile cache in jtcps1_dma) and its own bus (scr_, scr2_, scr3_ through
+  jtcps1_video, jtcps1_game, mem_ports.inc, the wrapper and main.vhd). The
+  bridge has a 64-row cache per layer (V0.15b; 256 rows made route_design run for hours) and up to five bursts in flight.
 
 ## What to expect
 
@@ -80,10 +110,10 @@ at power-up.
 
 ## Simulation
 
-- `sim/sf2/run_sim.sh`: loader + HyperRAM path (byte packing, addresses, 32-bit reads, one write per word, 68000 cache, row buffers, several reads in flight).
+- `sim/sf2/run_sim.sh`: loader + HyperRAM path (byte packing, addresses, 32-bit reads, one write per word, 68000 cache, sprite tile cache, tile row cache, several reads in flight).
 - `sim/run_sim.sh`: the old HyperRAM test core (now uses `CORE/vhdl/hrtest/top/`).
 
 ## Next
 
-Test V0.10 on the R3. If sprites still break up on busy lines: scroll-engine
-lookahead (prefetch the next tile row), then more reads in flight per client.
+Test V0.15 on the R3 (Guile's stage top lines). If short lines remain:
+prefetch the next tile in each scroll engine (two reads in flight per layer).

@@ -178,11 +178,17 @@ begin
       scr_addr <= std_logic_vector(to_unsigned(6, 21));
       wait for 1 ps;
       assert obj_ok = '1' and obj_data = x"8F8E8D8C" report "obj second half not a hit: " & to_hstring(obj_data) severity error;
-      assert scr_ok = '1' and scr_data = x"9B9A9998" report "scr second half not a hit: " & to_hstring(scr_data) severity error;
-      -- scr rows are 8 words: the first half of a 32-pixel row is buffered too
+      assert scr_ok = '0' report "scr_ok must drop while the cache reads the new address" severity error;
+      wait until rising_edge(clk); wait for 1 ps;
+      assert scr_ok = '1' and scr_data = x"9B9A9998" report "scr second half not a one-clock hit: " & to_hstring(scr_data) severity error;
+      -- scr rows are 8 words: the first half of a 32-pixel row is cached too
       scr_addr <= std_logic_vector(to_unsigned(4, 21));
-      wait for 1 ps;
+      wait until rising_edge(clk); wait for 1 ps;
       assert scr_ok = '1' and scr_data = x"93929190" report "scr @16 not a hit: " & to_hstring(scr_data) severity error;
+      -- the row read before (scr @60) is still in the cache
+      scr_addr <= std_logic_vector(to_unsigned(15, 21));
+      wait until rising_edge(clk); wait for 1 ps;
+      assert scr_ok = '1' and scr_data = x"BFBEBDBC" report "scr @60 not cached: " & to_hstring(scr_data) severity error;
       report "max reads in flight: " & integer'image(maxq);
 
       assert nwrites = 64 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 64" severity error;

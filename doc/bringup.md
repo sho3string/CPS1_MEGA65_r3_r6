@@ -1,4 +1,4 @@
-# Step 3: jtcps1 in the M2M shell (bring-up build, V0.8)
+# Step 3: jtcps1 in the M2M shell (bring-up build, V0.10)
 
 This build puts Jotego's jtcps1 inside MiSTer2MEGA65 (develop) with the
 simplest memory path that can work. Its job is to show that the core boots
@@ -61,6 +61,14 @@ at power-up.
   four 32-bit pieces with only 8 pixel clocks between them, so the whole
   32-pixel row now comes in one burst. ROM self-check, read timeout and the
   debug drive LED removed (the LED is off).
+- V0.8 (R3): big improvement. Remaining: short stray sprite lines on busy lines
+  (the sprite engine still drawing when the line buffer swaps).
+- V0.9 (R3, dropped): prefetching the next sprite tile (code + 1) made it worse.
+  Wasted prefetches sit in the in-order HyperRAM queue ahead of real requests.
+- V0.10: the scr row buffer is a 64-row direct-mapped cache (256 x 32 BRAM),
+  so repeated tile rows within a line (blank text tiles, sky, ground) don't
+  touch HyperRAM and the sprites get more of it. scr_ok now comes one clock
+  after an address change, like the 68000 cache.
 
 ## What to expect
 
@@ -77,5 +85,5 @@ at power-up.
 
 ## Next
 
-Test V0.8 on the R3. If sprites still break up on busy lines: scroll-engine
+Test V0.10 on the R3. If sprites still break up on busy lines: scroll-engine
 lookahead (prefetch the next tile row), then more reads in flight per client.

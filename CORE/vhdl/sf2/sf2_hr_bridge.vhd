@@ -22,6 +22,10 @@
 -- too short for a HyperRAM round trip, so the whole row comes in one burst.
 -- 8x8 and 16x16 rows waste up to 4 words per miss (about 5% more traffic).
 --
+-- V0.10: the scr row buffer is now a 64-row direct-mapped cache. Tile rows
+-- repeat a lot within a line (blank text tiles, sky, ground textures), and
+-- every hit is a HyperRAM read the sprites don't have to wait behind.
+--
 -- 68000 cache, word address bits of main_addr:
 --    [3:1] word in line, [10:4] set (128), [19:11] tag (9 bits)
 -- A hit costs one clock: the tag check selects the way, the data BRAM is read
@@ -145,13 +149,22 @@ architecture synthesis of sf2_hr_bridge is
    signal obj_tag    : std_logic_vector(22 downto 3) := (others => '0');
    signal obj_val    : std_logic := '0';
    signal obj_req    : std_logic_vector(22 downto 3) := (others => '0');
-   -- scr rows are 8 words: a 32x32 tile row is four 32-bit reads (address bits 3:2)
-   type row8_t is array (0 to 7) of std_logic_vector(15 downto 0);
-   signal scr_row    : row8_t := (others => (others => '0'));
-   signal scr_tag    : std_logic_vector(22 downto 4) := (others => '0');
-   signal scr_val    : std_logic := '0';
-   signal scr_req    : std_logic_vector(22 downto 4) := (others => '0');
-   signal scr_sel    : natural range 0 to 3;
+   -- scr row cache: 64 rows of 8 words (a 32x32 tile row is four 32-bit reads,
+   -- address bits 3:2), direct mapped. Data in a 256 x 32 bit BRAM.
+   subtype scr_tag_t is std_logic_vector(22 downto 4);
+   type scr_tags_t is array (0 to 63) of scr_tag_t;
+   type scr_ram_t is array (0 to 255) of std_logic_vector(31 downto 0);
+   signal scr_tags   : scr_tags_t := (others => (others => '0'));
+   signal scr_val    : std_logic_vector(0 to 63) := (others => '0');
+   signal scr_ram    : scr_ram_t;
+   signal scr_req    : scr_tag_t := (others => '0');
+   signal scr_fidx   : natural range 0 to 63 := 0;               -- entry being filled
+   signal scr_idx    : natural range 0 to 63;                    -- entry of the current address
+   signal scr_q      : std_logic_vector(31 downto 0);
+   signal scr_aq     : std_logic_vector(22 downto 2) := (others => '0');
+   signal scr_hq     : std_logic := '0';
+   signal scr_lo     : std_logic_vector(15 downto 0) := (others => '0');
+   signal scr_we     : std_logic;
    signal obj_hit    : std_logic;
    signal scr_hit    : std_logic;
 
@@ -196,15 +209,32 @@ begin
    end process p_cache_hit;
 
    obj_hit  <= obj_val when obj_tag = obj_addr_i(22 downto 3) else '0';
-   scr_hit  <= scr_val when scr_tag = scr_addr_i(22 downto 4) else '0';
-   scr_sel  <= to_integer(unsigned(scr_addr_i(3 downto 2)));
+   -- index: low row bits folded with the next ones (tile codes and row numbers)
+   scr_idx  <= to_integer(unsigned(scr_addr_i(9 downto 4)) xor unsigned(scr_addr_i(15 downto 10)));
+   scr_hit  <= scr_val(scr_idx) when scr_tags(scr_idx) = scr_addr_i(22 downto 4) else '0';
+   scr_we   <= '1' when m_avm_readdatavalid_i = '1' and q_cnt /= 0 and q_head = C_SCR and beat(0) = '1' else '0';
+
+   p_scr_ram : process (clk_i)
+   begin
+      if rising_edge(clk_i) then
+         if scr_we = '1' then
+            scr_ram(scr_fidx * 4 + to_integer(beat(2 downto 1))) <= m_avm_readdata_i & scr_lo;
+         end if;
+         scr_q  <= scr_ram(scr_idx * 4 + to_integer(unsigned(scr_addr_i(3 downto 2))));
+         scr_aq <= scr_addr_i;
+         scr_hq <= scr_cs_i and scr_hit and not flush;
+         if rst_i = '1' then
+            scr_hq <= '0';
+         end if;
+      end if;
+   end process p_scr_ram;
 
    main_ok_o   <= main_cs_i and main_hq when main_aq = main_addr_i else '0';
    obj_ok_o    <= obj_hit;
-   scr_ok_o    <= scr_cs_i and scr_hit;
+   scr_ok_o    <= scr_cs_i and scr_hq when scr_aq = scr_addr_i else '0';
    main_data_o <= rd_q;
    obj_data_o  <= obj_row(3) & obj_row(2) when obj_addr_i(2) = '1' else obj_row(1) & obj_row(0);
-   scr_data_o  <= scr_row(2*scr_sel + 1) & scr_row(2*scr_sel);
+   scr_data_o  <= scr_q;
 
    m_avm_byteenable_o <= "11";
 
@@ -252,15 +282,12 @@ begin
                      obj_pend <= '0';
                   end if;
                when others =>
-                  scr_row(to_integer(beat)) <= m_avm_readdata_i;
-                  if beat = 0 then
-                     scr_val <= '0';
-                  end if;
+                  scr_lo <= m_avm_readdata_i;     -- even beat: low word of the pair (p_scr_ram)
                   if beat = 7 then
-                     beat     <= (others => '0');
-                     scr_tag  <= scr_req;
-                     scr_val  <= '1';
-                     scr_pend <= '0';
+                     beat                <= (others => '0');
+                     scr_tags(scr_fidx)  <= scr_req;
+                     scr_val(scr_fidx)   <= '1';
+                     scr_pend            <= '0';
                   end if;
             end case;
          end if;
@@ -278,7 +305,7 @@ begin
                   val0               <= (others => '0');    -- ROM contents change: flush the cache
                   val1               <= (others => '0');
                   obj_val            <= '0';
-                  scr_val            <= '0';
+                  scr_val            <= (others => '0');
                   m_avm_write_o      <= '1';
                   m_avm_address_o    <= x"00" & "00" & ld_addr_i;
                   m_avm_writedata_o  <= ld_data_i;
@@ -317,6 +344,8 @@ begin
                elsif scr_cs_i = '1' and scr_hit = '0' and scr_pend = '0' then
                   rclient            <= C_SCR;
                   scr_req            <= scr_addr_i(22 downto 4);
+                  scr_fidx           <= scr_idx;
+                  scr_val(scr_idx)   <= '0';             -- the entry is invalid while it is filled
                   m_avm_read_o       <= '1';
                   m_avm_address_o    <= std_logic_vector(to_unsigned(G_GFX_BASE, 32) +
                                                          unsigned(std_logic_vector'(scr_addr_i(22 downto 4) & "000")));
@@ -371,7 +400,7 @@ begin
             val0          <= (others => '0');
             val1          <= (others => '0');
             obj_val       <= '0';
-            scr_val       <= '0';
+            scr_val       <= (others => '0');
             if rstate = R_READ and m_avm_waitrequest_i = '1' then
                -- the read was not taken: nothing will come back for it
                case rclient is

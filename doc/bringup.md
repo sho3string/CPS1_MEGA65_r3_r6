@@ -1,4 +1,4 @@
-# Step 3: jtcps1 in the M2M shell (bring-up build, V0.15)
+# Step 3: jtcps1 in the M2M shell (bring-up build, V0.16)
 
 This build puts Jotego's jtcps1 inside MiSTer2MEGA65 (develop) with the
 simplest memory path that can work. Its job is to show that the core boots
@@ -99,6 +99,17 @@ at power-up.
   tile cache in jtcps1_dma) and its own bus (scr_, scr2_, scr3_ through
   jtcps1_video, jtcps1_game, mem_ports.inc, the wrapper and main.vhd). The
   bridge has a 64-row cache per layer (V0.15b; 256 rows made route_design run for hours) and up to five bursts in flight.
+
+- V0.15b (R3): stripes in Guile's sky gone.
+- V0.16: SNES pad on a "Trap Them" adapter, menu "SNES pad port 1/2 (R4+)"
+  (sf2_snes_pad.vhd). R4 to R6 only: the core drives latch (fire, pin 6) and
+  clock (right, pin 4) through the open-drain port drivers and reads data
+  (left, pin 3). The M2M debouncer filters the lines for 1 ms, so each bit is
+  held 1.1 ms (one read about 20 ms). Layout as SF2 on the SNES: Y/X/L
+  punches, B/A/R kicks, Start, Select = coin. Joysticks give directions only
+  (fire and the POTX/POTY button removed, Sam's call): buttons are A S D / Z X C
+  on the keyboard, or the SNES pad. CORE-R6.xpr gets the jtframe files R3 already
+  had (dual_nvram, dcrm, fir, fir_mono).
 
 ## What to expect
 

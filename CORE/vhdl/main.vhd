@@ -74,6 +74,14 @@ entity main is
       -- On-Screen-Menu selections (core clock domain)
       osm_control_i           : in  std_logic_vector(255 downto 0);
 
+      -- SNES pads on Trap Them adapters, per player (R4 to R6, see sf2_snes_pad.vhd).
+      -- *_n_i: 11 R, 10 L, 9 X, 8 A, 7 Right, 6 Left, 5 Down, 4 Up, 3 Start, 2 Select, 1 Y, 0 B
+      -- While enabled, the joystick lines of that port carry the pad protocol and are ignored.
+      snes1_en_i              : in  std_logic;
+      snes1_n_i               : in  std_logic_vector(11 downto 0);
+      snes2_en_i              : in  std_logic;
+      snes2_n_i               : in  std_logic_vector(11 downto 0);
+
       -- ROM download from QNICE (QNICE clock domain): byte offset within the file
       dn_clk_i                : in  std_logic;
       dn_rst_i                : in  std_logic;
@@ -134,13 +142,10 @@ signal joystick2         : std_logic_vector(9 downto 0);
 signal dsw_a             : std_logic_vector(7 downto 0);
 signal dsw_b             : std_logic_vector(7 downto 0);
 signal dsw_c             : std_logic_vector(7 downto 0);
-signal fire2_1_n         : std_logic;
-signal fire2_2_n         : std_logic;
--- POTX/POTY button 2: only trusted once the line has been seen high (something drives it)
--- index: 1 = port 1 POTX, 2 = port 2 POTX, 3 = port 1 POTY, 4 = port 2 POTY
-signal pot_armed         : std_logic_vector(1 to 4) := "0000";
-type pot_cnt_t is array (1 to 4) of unsigned(24 downto 0);
-signal pot_low_cnt       : pot_cnt_t := (others => (others => '0'));
+signal j1_n              : std_logic_vector(4 downto 0);   -- (unused), up, down, left, right of port 1
+signal j2_n              : std_logic_vector(4 downto 0);
+signal pad1_n            : std_logic_vector(9 downto 0);   -- SNES pad in joystick order
+signal pad2_n            : std_logic_vector(9 downto 0);
 
 -- Video
 signal pxl_cen           : std_logic;
@@ -201,61 +206,39 @@ begin
    -- Inputs (all active low, JTFRAME convention)
    ---------------------------------------------------------------------------------------------
 
-   -- Second fire button: MEGA65 joysticks have one button, so like in the other ports the
-   -- paddle lines can act as button 2 (two-button pads). Pads differ in which line they use,
-   -- so both POTX (pin 9) and POTY (pin 5) are accepted: pressed = the line reads below 128.
-   -- An empty port also reads below 128, so each line only counts once it has been seen at
-   -- 128 or above, and stops counting after it has stayed low for about 0.35 s.
-   p_pot_buttons : process (clk_main_i)
-      variable v : std_logic;
-   begin
-      if rising_edge(clk_main_i) then
-         for i in 1 to 4 loop
-            case i is
-               when 1      => v := pot1_x_i(7);
-               when 2      => v := pot2_x_i(7);
-               when 3      => v := pot1_y_i(7);
-               when others => v := pot2_y_i(7);
-            end case;
-            if v = '1' then
-               pot_armed(i)   <= '1';
-               pot_low_cnt(i) <= (others => '0');
-            elsif pot_low_cnt(i)(24) = '1' then     -- 2^25 cycles = about 0.35 s at 96 MHz
-               pot_armed(i)   <= '0';
-            else
-               pot_low_cnt(i) <= pot_low_cnt(i) + 1;
-            end if;
-         end loop;
-      end if;
-   end process p_pot_buttons;
+   -- Joysticks give directions only (one fire button is no use for six buttons): the buttons
+   -- are on the keyboard (A S D punch, Z X C kick) or on a SNES pad (R4 to R6).
+   -- Ignored while a SNES pad is enabled on that port (the lines carry its protocol).
+   j1_n <= (others => '1') when snes1_en_i = '1' else
+           '1' & joy_1_up_n_i & joy_1_down_n_i & joy_1_left_n_i & joy_1_right_n_i;
+   j2_n <= (others => '1') when snes2_en_i = '1' else
+           '1' & joy_2_up_n_i & joy_2_down_n_i & joy_2_left_n_i & joy_2_right_n_i;
 
-   fire2_1_n <= '0' when (pot1_x_i(7) = '0' and pot_armed(1) = '1') or
-                         (pot1_y_i(7) = '0' and pot_armed(3) = '1') else '1';
-   fire2_2_n <= '0' when (pot2_x_i(7) = '0' and pot_armed(2) = '1') or
-                         (pot2_y_i(7) = '0' and pot_armed(4) = '1') else '1';
+   -- SNES pad, laid out like Street Fighter II on the SNES:
+   --    Y = LP, X = MP, L = HP, B = LK, A = MK, R = HK, Start = start, Select = coin
+   pad1_n <= snes1_n_i(11) & snes1_n_i(8) & snes1_n_i(0) & snes1_n_i(10) & snes1_n_i(9) & snes1_n_i(1) &
+             snes1_n_i(4) & snes1_n_i(5) & snes1_n_i(6) & snes1_n_i(7);
+   pad2_n <= snes2_n_i(11) & snes2_n_i(8) & snes2_n_i(0) & snes2_n_i(10) & snes2_n_i(9) & snes2_n_i(1) &
+             snes2_n_i(4) & snes2_n_i(5) & snes2_n_i(6) & snes2_n_i(7);
 
    -- {HK, MK, LK, HP, MP, LP, up, down, left, right}: JTFRAME buttons 1-6 in MRA order
-   -- (LP,MP,SP,LK,MK,HK). Joystick fire = light punch (A), second fire = light kick (Z).
-   joystick1 <= keyboard_n(m65_c) &
+   -- (LP,MP,SP,LK,MK,HK).
+   joystick1 <= pad1_n and (
+                keyboard_n(m65_c) &
                 keyboard_n(m65_x) &
-                (keyboard_n(m65_z) and fire2_1_n) &
+                keyboard_n(m65_z) &
                 keyboard_n(m65_d) &
                 keyboard_n(m65_s) &
-                (joy_1_fire_n_i  and keyboard_n(m65_a)) &
-                (joy_1_up_n_i    and keyboard_n(m65_up_crsr)) &
-                (joy_1_down_n_i  and keyboard_n(m65_vert_crsr)) &
-                (joy_1_left_n_i  and keyboard_n(m65_left_crsr)) &
-                (joy_1_right_n_i and keyboard_n(m65_horz_crsr));
+                keyboard_n(m65_a) &
+                (j1_n(3) and keyboard_n(m65_up_crsr)) &
+                (j1_n(2) and keyboard_n(m65_vert_crsr)) &
+                (j1_n(1) and keyboard_n(m65_left_crsr)) &
+                (j1_n(0) and keyboard_n(m65_horz_crsr)));
 
-   joystick2 <= "11" & fire2_2_n & "11" &
-                joy_2_fire_n_i &
-                joy_2_up_n_i &
-                joy_2_down_n_i &
-                joy_2_left_n_i &
-                joy_2_right_n_i;
+   joystick2 <= pad2_n and ("111111" & j2_n(3 downto 0));
 
-   cab_1p    <= keyboard_n(m65_2) & keyboard_n(m65_1);
-   coin      <= keyboard_n(m65_6) & keyboard_n(m65_5);
+   cab_1p    <= (keyboard_n(m65_2) and snes2_n_i(3)) & (keyboard_n(m65_1) and snes1_n_i(3));
+   coin      <= (keyboard_n(m65_6) and snes2_n_i(2)) & (keyboard_n(m65_5) and snes1_n_i(2));
 
    ---------------------------------------------------------------------------------------------
    -- DIP switches (as the 68000 reads them, see MAME capcom/cps1.cpp, sf2; MRA default ff,fc,9f)

@@ -47,6 +47,9 @@ MENU = [
     ]),
     ('line',),
     ('toggle', 'Flip joystick ports', 'C_MENU_FLIP_JOYS', False),
+    # SNES pad on a Trap Them adapter: R4 to R6 only (open-drain port drivers)
+    ('toggle', 'SNES pad port 1 (R4+)', 'C_MENU_SNES1', False),
+    ('toggle', 'SNES pad port 2 (R4+)', 'C_MENU_SNES2', False),
     ('line',),
     # DIP switches (MAME capcom/cps1.cpp, sf2; defaults as the jtcps1 MRA: ff,fc,9f)
     ('sub', 'Difficulty: %s', 'Difficulty', 'C_MENU_DIFF', [

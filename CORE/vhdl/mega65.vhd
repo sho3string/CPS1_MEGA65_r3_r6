@@ -255,6 +255,19 @@ signal main_hr_readdatavalid  : std_logic;
 signal main_hr_waitrequest    : std_logic;
 signal main_hr_rst            : std_logic;                -- hr_rst_i synchronized to main_clk
 
+-- SNES pads (Trap Them adapter), index = physical socket
+type snes_btn_t is array (1 to 2) of std_logic_vector(11 downto 0);
+signal main_flip              : std_logic;
+signal main_snes_en           : std_logic_vector(2 downto 1);
+signal main_snes_dat          : std_logic_vector(1 to 2);
+signal main_snes_latch_n      : std_logic_vector(1 to 2);
+signal main_snes_clock_n      : std_logic_vector(1 to 2);
+signal main_snes_btn_n        : snes_btn_t;
+signal main_snes1_en          : std_logic;
+signal main_snes2_en          : std_logic;
+signal main_snes1_n           : std_logic_vector(11 downto 0);
+signal main_snes2_n           : std_logic_vector(11 downto 0);
+
 -- QNICE core devices (ROM download)
 signal qnice_dn_main_wr        : std_logic;
 signal qnice_dn_gfx_wr         : std_logic;
@@ -310,16 +323,48 @@ begin
    iec_srq_en_o         <= '0';
    iec_srq_n_o          <= '1';
 
+   ---------------------------------------------------------------------------------------------
+   -- SNES pads on "Trap Them" adapters (R4 to R6, menu option per physical port)
+   -- The port outputs are open-drain drivers ('0' pulls low); R3 leaves them unconnected.
+   -- Outputs go to the physical sockets, the debounced inputs come through the port switcher
+   -- ("Flip joystick ports"), so the data line of socket 1 is joy_2 while flipped.
+   ---------------------------------------------------------------------------------------------
+   main_flip     <= main_osm_control_i(C_MENU_FLIP_JOYS);
+   main_snes_en  <= main_osm_control_i(C_MENU_SNES2) & main_osm_control_i(C_MENU_SNES1);
+   main_snes_dat(1) <= main_joy_1_left_n_i when main_flip = '0' else main_joy_2_left_n_i;
+   main_snes_dat(2) <= main_joy_2_left_n_i when main_flip = '0' else main_joy_1_left_n_i;
+
+   g_snes : for p in 1 to 2 generate
+      i_snes : entity work.sf2_snes_pad
+         port map (
+            clk_i       => main_clk,
+            rst_i       => main_rst,
+            enable_i    => main_snes_en(p),
+            data_n_i    => main_snes_dat(p),
+            latch_n_o   => main_snes_latch_n(p),
+            clock_n_o   => main_snes_clock_n(p),
+            buttons_n_o => main_snes_btn_n(p),
+            present_o   => open
+         );
+   end generate g_snes;
+
+   -- latch on fire (pin 6), clock on right (pin 4), data on left (pin 3)
    main_joy_1_up_n_o    <= '1';
    main_joy_1_down_n_o  <= '1';
    main_joy_1_left_n_o  <= '1';
-   main_joy_1_right_n_o <= '1';
-   main_joy_1_fire_n_o  <= '1';
+   main_joy_1_right_n_o <= main_snes_clock_n(1);
+   main_joy_1_fire_n_o  <= main_snes_latch_n(1);
    main_joy_2_up_n_o    <= '1';
    main_joy_2_down_n_o  <= '1';
    main_joy_2_left_n_o  <= '1';
-   main_joy_2_right_n_o <= '1';
-   main_joy_2_fire_n_o  <= '1';
+   main_joy_2_right_n_o <= main_snes_clock_n(2);
+   main_joy_2_fire_n_o  <= main_snes_latch_n(2);
+
+   -- player 1 plays on socket 1 (socket 2 while flipped)
+   main_snes1_en <= main_snes_en(1)    when main_flip = '0' else main_snes_en(2);
+   main_snes2_en <= main_snes_en(2)    when main_flip = '0' else main_snes_en(1);
+   main_snes1_n  <= main_snes_btn_n(1) when main_flip = '0' else main_snes_btn_n(2);
+   main_snes2_n  <= main_snes_btn_n(2) when main_flip = '0' else main_snes_btn_n(1);
 
    -- MMCME2_ADV clock generator: 96 MHz and 48 MHz
    clk_gen : entity work.clk
@@ -400,6 +445,12 @@ begin
          pot2_y_i             => main_pot2_y_i,
 
          osm_control_i        => main_osm_control_i,
+
+         -- SNES pads (Trap Them adapter), per player
+         snes1_en_i           => main_snes1_en,
+         snes1_n_i            => main_snes1_n,
+         snes2_en_i           => main_snes2_en,
+         snes2_n_i            => main_snes2_n,
 
 
          -- HyperRAM

@@ -198,3 +198,12 @@ only lever.
   Patching RAMSIZE to the real input size (384 x 224 x 3, 256 KB) would free 768 KB.
 - **ROMs must be packed two bytes per word.** The Rastan port's loader stores one file byte
   per 16-bit HyperRAM word. SF2's 7 MB would need 14 MB that way.
+
+## Outcome
+
+The port followed these findings: ROMs packed two bytes per word, Z80 and OKI in
+BRAM, row and tile bursts for graphics, a 68000 cache, and several reads in flight.
+It boots and plays from HyperRAM alone on the R3 (Alpha V0.16). The test core's top
+files are kept in `CORE/vhdl/hrtest/top/` and `sim/run_sim.sh` still runs its
+testbench. See `bringup.md` for the port.
+

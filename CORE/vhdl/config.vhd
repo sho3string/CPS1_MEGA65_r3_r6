@@ -76,8 +76,8 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 
 constant SCR_WELCOME : string :=
 
-   "Street Fighter II (CPS1) for MEGA65\n" &
-   "Version 0.16A, bring-up build\n\n" &
+   "Street Fighter II' Hyper Fighting\n" &
+   "CPS1 for MEGA65, Alpha V0.1\n\n" &
    "Based on Jotego's jtcps1 core.\n" &
    "68000 program and graphics are read\n" &
    "from HyperRAM (68000 through a cache,\n" &
@@ -117,8 +117,8 @@ constant SEL_CFG_FILE      : std_logic_vector(15 downto 0) := x"0101";
 
 -- START YOUR CONFIGURATION BELOW THIS LINE
 
-constant DIR_START         : string := "/arcade/sf2";
-constant CFG_FILE          : string := "/arcade/sf2/sf2cfg";
+constant DIR_START         : string := "/arcade/sf2hf";
+constant CFG_FILE          : string := "/arcade/sf2hf/sf2hfcfg";
 
 --------------------------------------------------------------------------------------------------------------------
 -- General configuration settings: Reset, Pause, OSD behavior, Ascal, etc. (Selector 0x0110)
@@ -197,7 +197,7 @@ constant SEL_CORENAME      : std_logic_vector(15 downto 0) := x"0200";
 
 -- Currently this is only used in the debug console. Use the welcome screen and the
 -- help system to display the name and version of your core to the end user
-constant CORENAME          : string := "STREET FIGHTER II V0.16 Alpha";
+constant CORENAME          : string := "SF2 HYPER FIGHTING V0.1 Alpha";
 
 --------------------------------------------------------------------------------------------------------------------
 -- "Help" menu / Options menu  (Selectors 0x0300 .. 0x0312): DO NOT TOUCH
@@ -265,7 +265,7 @@ constant OPTM_DY           : natural := 20;
 
 constant OPTM_ITEMS        : string :=
 
-   " Street Fighter II\n" &
+   " SF2' Hyper Fighting\n" &
    "\n" &
    " HDMI: %s\n" &
    " HDMI Mode\n" &
@@ -320,7 +320,7 @@ constant OPTM_ITEMS        : string :=
 type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of integer range 0 to 2**OPTM_GTC- 1;
 
 constant OPTM_GROUPS       : OPTM_GTYPE := (
-   OPTM_G_TEXT + OPTM_G_HEADLINE,                     --   0: Headline "Street Fighter II"
+   OPTM_G_TEXT + OPTM_G_HEADLINE,                     --   0: Headline "SF2' Hyper Fighting"
    OPTM_G_LINE,                                       --   1: Line
    OPTM_G_SUBMENU + OPTM_G_START,                     --   2: Submenu "HDMI: %s"
    OPTM_G_TEXT + OPTM_G_HEADLINE,                     --   3: Headline "HDMI Mode"

@@ -62,7 +62,7 @@ jtcps1_main u_main(
     .cen10      ( cpu_cen           ),
     .cen10b     ( cpu_cenb          ),
     .cpu_cen    (                   ),
-    .turbo      ( turbo             ),
+    .turbo      ( turbo | cpu_speed ), // 12 MHz (header byte 39, bit 0); DMA stays on
     .joymode    ( joymode           ),
     .pang3      ( pang3             ),
     // Timing

@@ -110,10 +110,13 @@ constant C_HMAP_DEMO          : std_logic_vector(15 downto 0) := x"0200";     --
 -- Street Fighter II in HyperRAM (word addresses; the HyperRAM holds 4M words = 8 MB).
 -- The core writes these itself (sf2_loader.vhd, two bytes per word): the M2M HyperRAM ROM type
 -- stores one byte per word and would not fit.
---    0x000000 - 0x07FFFF  ascal frame buffers (M2M, 1 MB for 768x448)
---    0x080000 - 0x0FFFFF  sf2_main.rom, 1 MB, 68000 program
+--    0x000000 - 0x03FFFF  ascal frame buffer (M2M). ascal's window is 1 MB (768x448), but the image it
+--                         stores is the 384x224 one: 9 bursts of 128 bytes x 224 lines = 252 kB.
+--                         512 kB are kept for it. Triple buffering must stay off (qnice_ascal_triplebuf_o
+--                         = '0'): it would put buffers 2 and 3 at 1 MB and 2 MB, over the ROMs.
+--    0x040000 - 0x0FFFFF  main ROM, up to 1.5 MB, 68000 program
 --    0x100000 - 0x3FFFFF  sf2_gfx.rom,  6 MB, graphics
-constant C_HR_SF2_MAIN        : natural := 16#080000#;
+constant C_HR_SF2_MAIN        : natural := 16#040000#;
 constant C_HR_SF2_GFX         : natural := 16#100000#;
 
 
@@ -194,11 +197,11 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( x"EEEE", x"EEEE",
 -- ROM files: build them from the MAME sf2 zip with tools/build_sf2_roms.py and copy the folder
 -- arcade/sf2 to the root of the SD card. The header is loaded last: its last byte starts the
 -- header playback into jtcps1 (see jtcps1_m65.v).
-constant ROM_MAIN       : string := "/arcade/sf2/sf2_main.rom" & ENDSTR;     -- 68000 program  -> HyperRAM
-constant ROM_GFX        : string := "/arcade/sf2/sf2_gfx.rom"  & ENDSTR;     -- graphics       -> HyperRAM
-constant ROM_SND        : string := "/arcade/sf2/sf2_snd.rom"  & ENDSTR;     -- Z80 program    -> BRAM
-constant ROM_PCM        : string := "/arcade/sf2/sf2_pcm.rom"  & ENDSTR;     -- OKI samples    -> BRAM
-constant ROM_CFG        : string := "/arcade/sf2/sf2_cfg.rom"  & ENDSTR;     -- jtcps1 header  -> core
+constant ROM_MAIN       : string := "/arcade/sf2hf/sf2hf_main.rom" & ENDSTR;     -- 68000 program  -> HyperRAM
+constant ROM_GFX        : string := "/arcade/sf2hf/sf2hf_gfx.rom"  & ENDSTR;     -- graphics       -> HyperRAM
+constant ROM_SND        : string := "/arcade/sf2hf/sf2hf_snd.rom"  & ENDSTR;     -- Z80 program    -> BRAM
+constant ROM_PCM        : string := "/arcade/sf2hf/sf2hf_pcm.rom"  & ENDSTR;     -- OKI samples    -> BRAM
+constant ROM_CFG        : string := "/arcade/sf2hf/sf2hf_cfg.rom"  & ENDSTR;     -- jtcps1 header  -> core
 
 constant ROM_MAIN_START : std_logic_vector(15 downto 0) := x"0000";
 constant ROM_GFX_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsigned(ROM_MAIN_START) + ROM_MAIN'length);

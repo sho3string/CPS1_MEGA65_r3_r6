@@ -58,7 +58,8 @@
 -- waits for at most one obj and one scr burst.
 --
 -- 68000 cache, word address bits of main_addr:
---    [3:1] word in line, [12:4] set (512), [19:13] tag (7 bits)
+--    [3:1] word in line, [12:4] set (512), [20:13] tag (8 bits: 2 MB of program,
+--    Champion Edition and Hyper Fighting use 1.5 MB)
 -- A hit costs one clock: the tag check selects the way, the data BRAM is read
 -- at the next edge, and main_ok then compares the stored address. Any loader
 -- write flushes the cache.
@@ -158,13 +159,11 @@ architecture synthesis of sf2_hr_bridge is
 
    -- 68000 cache
    -- 32 kB, 4 ways x 512 sets x 16-byte lines, round-robin replacement
-   subtype tag_t   is std_logic_vector(6 downto 0);
+   subtype tag_t   is std_logic_vector(7 downto 0);
    type tag_ram_t  is array (0 to 511) of tag_t;
-   type tag_rams_t is array (0 to 3) of tag_ram_t;
    type val_t      is array (0 to 3) of std_logic_vector(0 to 511);
    type rr_ram_t   is array (0 to 511) of unsigned(1 downto 0);
    type data_ram_t is array (0 to 16383) of std_logic_vector(15 downto 0);
-   signal tags       : tag_rams_t := (others => (others => (others => '0')));
    signal val        : val_t := (others => (others => '0'));
    signal rr         : rr_ram_t := (others => (others => '0'));        -- way to replace next
    signal cdata      : data_ram_t;
@@ -237,9 +236,26 @@ begin
    ---------------------------------------------------------------------------------------------
 
    m_set  <= to_integer(unsigned(main_addr_i(12 downto 4)));
-   m_tag  <= main_addr_i(19 downto 13);
+   m_tag  <= main_addr_i(20 downto 13);
+   -- One LUT RAM per way, each written in its own process. As one array written in p_fsm,
+   -- Vivado built the tags from 16384 registers and could not route them.
+   -- The tag is written with the last beat of a refill, when p_fsm sets the valid bit.
    g_hit : for w in 0 to 3 generate
-      m_hitv(w) <= val(w)(m_set) when tags(w)(m_set) = m_tag else '0';
+      signal way_tags : tag_ram_t := (others => (others => '0'));
+      attribute ram_style : string;
+      attribute ram_style of way_tags : signal is "distributed";
+   begin
+      m_hitv(w) <= val(w)(m_set) when way_tags(m_set) = m_tag else '0';
+
+      p_way_tags : process (clk_i)
+      begin
+         if rising_edge(clk_i) then
+            if m_avm_readdatavalid_i = '1' and q_cnt /= 0 and q_head = C_MAIN and beat = 7 and
+               to_integer(fill_way) = w then
+               way_tags(fill_set) <= fill_tag;
+            end if;
+         end if;
+      end process p_way_tags;
    end generate g_hit;
    m_hit  <= m_hitv(0) or m_hitv(1) or m_hitv(2) or m_hitv(3);
    m_way  <= "01" when m_hitv(1) = '1' else
@@ -374,7 +390,6 @@ begin
                when C_MAIN =>                     -- the word goes to cdata (p_cache_ram)
                   if beat = 7 then
                      beat <= (others => '0');
-                     tags(to_integer(fill_way))(fill_set) <= fill_tag;
                      val (to_integer(fill_way))(fill_set) <= '1';
                      main_pend     <= '0';
                   end if;
@@ -441,7 +456,7 @@ begin
                   rclient            <= C_MAIN;
                   m_avm_read_o       <= '1';
                   m_avm_address_o    <= std_logic_vector(to_unsigned(G_MAIN_BASE, 32) +
-                                                         unsigned(std_logic_vector'(main_addr_i(19 downto 4) & "000")));
+                                                         unsigned(std_logic_vector'(main_addr_i(20 downto 4) & "000")));
                   m_avm_burstcount_o <= x"08";
                   main_pend          <= '1';
                   rstate             <= R_READ;

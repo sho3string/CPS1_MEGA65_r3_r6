@@ -7,7 +7,7 @@ entity tb_sf2_mem is
 end entity;
 
 architecture sim of tb_sf2_mem is
-   constant C_MAIN : natural := 16#080000#;
+   constant C_MAIN : natural := 16#040000#;
    constant C_GFX  : natural := 16#100000#;
 
    signal qclk, clk : std_logic := '0';
@@ -46,6 +46,10 @@ architecture sim of tb_sf2_mem is
    signal nwrites  : natural := 0;
    signal nreads   : natural := 0;
    signal maxq     : natural := 0;
+   signal lowest   : natural := natural'high;
+   signal highest  : natural := 0;
+   type far_t is array (0 to 5) of natural;
+   constant C_FAR  : far_t := (16#002000#, 16#080000#, 16#0FE000#, 16#100000#, 16#17E000#, 16#07E000#);
 
    type mem_t is array (0 to 2**22 - 1) of std_logic_vector(15 downto 0);
 begin
@@ -88,6 +92,8 @@ begin
          if wr = '1' and wreq = '0' then
             mem(to_integer(unsigned(addr(21 downto 0)))) := wdata;
             nwrites <= nwrites + 1;
+            if to_integer(unsigned(addr(21 downto 0))) < lowest  then lowest  <= to_integer(unsigned(addr(21 downto 0))); end if;
+            if to_integer(unsigned(addr(21 downto 0))) > highest then highest <= to_integer(unsigned(addr(21 downto 0))); end if;
          end if;
          if rd = '1' and wreq = '0' then
             qa(qw) := to_integer(unsigned(addr(21 downto 0)));
@@ -124,7 +130,39 @@ begin
       rst <= '0';
       for i in 0 to 63 loop qwrite(0, i, i); end loop;
       for i in 0 to 383 loop qwrite(1, i, (16#80# + i) mod 256); end loop;
+      -- 1.5 MB program (Champion Edition, Hyper Fighting): one 16-byte line at each of these file
+      -- offsets. They share cache set 0 and differ only in the tag; the last pair would alias
+      -- if the tag or the refill address dropped bit 20. Byte value = line number * 16 + byte.
+      for k in 0 to 5 loop
+         for i in 0 to 15 loop qwrite(0, C_FAR(k) + i, (16 * k + i + 16#90#) mod 256); end loop;
+      end loop;
+      -- first and last graphics word of the 6 MB file must land after the program
+      for i in 0 to 3 loop qwrite(1, 16#5FFFFC# + i, 16#F0# + i); end loop;
       wait for 2 us;
+      assert lowest >= C_MAIN and highest <= 16#3FFFFF#
+         report "loader writes outside the ROM area: " & integer'image(lowest) & " .. " & integer'image(highest) severity error;
+
+      wait until rising_edge(clk);
+      main_cs <= '1';
+      for pass in 0 to 1 loop
+         for k in 0 to 5 loop
+            for w in 0 to 7 loop
+               main_addr <= std_logic_vector(to_unsigned(C_FAR(k) / 2 + w, 21));
+               wait until rising_edge(clk);
+               while main_ok /= '1' loop wait until rising_edge(clk); end loop;
+               assert main_data = std_logic_vector(to_unsigned((16 * k + 2*w + 16#90#) mod 256, 8)) &
+                                  std_logic_vector(to_unsigned((16 * k + 2*w + 16#91#) mod 256, 8))
+                  report "main byte offset " & integer'image(C_FAR(k) + 2*w) & " = " & to_hstring(main_data) severity error;
+            end loop;
+         end loop;
+      end loop;
+      scr_addr <= std_logic_vector(to_unsigned(16#5FFFFC# / 4, 21)); scr_cs <= '1';
+      wait until rising_edge(clk);
+      while scr_ok /= '1' loop wait until rising_edge(clk); end loop;
+      assert scr_data = x"F3F2F1F0" report "last gfx word = " & to_hstring(scr_data) severity error;
+      scr_cs <= '0'; main_cs <= '0';
+      -- empty the caches: the checks below count ways from a cold cache
+      rst <= '1'; wait for 1 us; rst <= '0';
 
       wait until rising_edge(clk);
       main_addr <= std_logic_vector(to_unsigned(3, 21)); main_cs <= '1';
@@ -279,7 +317,7 @@ begin
       scr_cs <= '0'; sx_cs <= "00";
       report "max reads in flight: " & integer'image(maxq);
 
-      assert nwrites = 224 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 224" severity error;
+      assert nwrites = 274 report "HyperRAM writes: " & integer'image(nwrites) & ", expected 274" severity error;
       report "tb_sf2_mem done";
       done <= true;
       wait;

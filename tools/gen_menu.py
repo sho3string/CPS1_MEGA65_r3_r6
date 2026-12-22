@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 #   ('sub', text, headline, const_prefix, [(item_text, const_suffix, default), ...])
 #                                      submenu with one choice group
 MENU = [
-    ('head', 'Street Fighter II'),
+    ('head', "SF2' Champion Edition"),
     ('line',),
     # Video
     ('sub', 'HDMI: %s', 'HDMI Mode', 'C_MENU_HDMI', [

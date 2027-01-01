@@ -137,8 +137,6 @@ signal rst48             : std_logic := '1';
 -- Cabinet
 signal cab_1p            : std_logic_vector(1 downto 0);
 signal coin              : std_logic_vector(1 downto 0);
-signal joystick1         : std_logic_vector(9 downto 0);
-signal joystick2         : std_logic_vector(9 downto 0);
 signal dsw_a             : std_logic_vector(7 downto 0);
 signal dsw_b             : std_logic_vector(7 downto 0);
 signal dsw_c             : std_logic_vector(7 downto 0);
@@ -184,13 +182,19 @@ signal ld_addr           : std_logic_vector(21 downto 0);
 signal ld_data           : std_logic_vector(15 downto 0);
 signal ld_ready          : std_logic;
 
-
+signal kb_mode           : std_logic;
 signal pot1_val          : std_logic_vector(7 downto 0); -- jump
 signal pot2_val          : std_logic_vector(7 downto 0); -- jump alt
 signal potxy_sw          : std_logic;
 signal pot_pol_sw        : std_logic;
 signal fire2_p1_n        : std_logic := '1';
 signal fire2_p2_n        : std_logic := '1';
+signal joy0              : std_logic_vector(9 downto 0);
+signal joy1              : std_logic_vector(9 downto 0);
+signal joy0_joy          : std_logic_vector(9 downto 0);
+signal joy1_joy          : std_logic_vector(9 downto 0);
+signal joy0_kb           : std_logic_vector(9 downto 0);
+signal joy1_kb           : std_logic_vector(9 downto 0);
 
 begin
 
@@ -235,9 +239,9 @@ begin
    --   [8] start [9] coin
    ---------------------------------------------------------------------------
 
-   potxy_sw   <= osm_control_i(C_MENU_SECOND_FIRE_POTXY); -- POTY item selected = '1' = POTY
-   pot_pol_sw <= osm_control_i(C_MENU_POT_POLARITY);      -- 1 = active low, 0 = active high
-
+   potxy_sw     <= osm_control_i(C_MENU_SECOND_FIRE_POTXY); -- POTY item selected = '1' = POTY
+   pot_pol_sw   <= osm_control_i(C_MENU_POT_POLARITY);      -- 1 = active low, 0 = active high
+   
    second_button_proc : process(all)
    begin
       if potxy_sw = '0' then
@@ -250,6 +254,7 @@ begin
 
       fire2_p1_n <= '1';
       fire2_p2_n <= '1';
+      
       if pot_pol_sw = '1' then
          if unsigned(pot1_val) <  unsigned'(x"80") then fire2_p1_n <= '0'; end if;
          if unsigned(pot2_val) <  unsigned'(x"80") then fire2_p2_n <= '0'; end if;
@@ -258,24 +263,63 @@ begin
          if unsigned(pot2_val) >= unsigned'(x"80") then fire2_p2_n <= '0'; end if;
       end if;
    end process second_button_proc;
+   
+      -- Player 1 uses EITHER the joystick in port 1 OR the keyboard, chosen in the OSD.
+   -- Coin, start, service, test and pause keys always work.
+   kb_mode <= osm_control_i(C_MENU_INPUT_KEYB);
 
 
-   -- {HK, MK, LK, HP, MP, LP, up, down, left, right}: JTFRAME buttons 1-6 in MRA order
-   -- (LP,MP,SP,LK,MK,HK).
-   joystick1 <= pad1_n and (
-                keyboard_n(m65_c) &
+ 
+   joy0_joy  <= pad1_n and (
+                '0' &
+                '0' &
+                '0' &
+                '0' &
+                (fire2_p1_n) &
+                (joy_1_fire_n_i) &
+                (j1_n(3)) &
+                (j1_n(2)) &
+                (j1_n(1)) &
+                (j1_n(0)));
+                
+   joy1_joy  <= pad2_n and (
+                '0' &
+                '0' &
+                '0' &
+                '0' &
+                (fire2_p2_n) &
+                (joy_2_fire_n_i) &
+                (j2_n(3)) &
+                (j2_n(2)) &
+                (j2_n(1)) &
+                (j2_n(0)));
+                
+   joy0_kb   <= keyboard_n(m65_c) &
                 keyboard_n(m65_x) &
                 keyboard_n(m65_z) &
                 keyboard_n(m65_d) &
-                (keyboard_n(m65_s) and fire2_p1_n) &
-                (keyboard_n(m65_a) and joy_1_fire_n_i) &
-                (j1_n(3) and keyboard_n(m65_up_crsr)) &
-                (j1_n(2) and keyboard_n(m65_vert_crsr)) &
-                (j1_n(1) and keyboard_n(m65_left_crsr)) &
-                (j1_n(0) and keyboard_n(m65_horz_crsr)));
+                keyboard_n(m65_s) &
+                keyboard_n(m65_a) &
+                keyboard_n(m65_up_crsr) &
+                keyboard_n(m65_vert_crsr) &
+                keyboard_n(m65_left_crsr) &
+                keyboard_n(m65_horz_crsr);
+                
+   joy1_kb   <= keyboard_n(m65_c) &
+                keyboard_n(m65_x) &
+                keyboard_n(m65_z) &
+                keyboard_n(m65_d) &
+                keyboard_n(m65_s) &
+                keyboard_n(m65_a) &
+                keyboard_n(m65_up_crsr) &
+                keyboard_n(m65_vert_crsr) &
+                keyboard_n(m65_left_crsr) &
+                keyboard_n(m65_horz_crsr);
+                
+   joy0     <= joy0_kb when kb_mode = '1' else joy0_joy;
+   joy1     <= joy1_kb when kb_mode = '1' else joy1_joy;
 
-   joystick2 <= pad2_n and ("111111" & j2_n(3 downto 0));
-
+  
    cab_1p    <= (keyboard_n(m65_2) and snes2_n_i(3)) & (keyboard_n(m65_1) and snes1_n_i(3));
    coin      <= (keyboard_n(m65_6) and snes2_n_i(2)) & (keyboard_n(m65_5) and snes1_n_i(2));
 
@@ -333,8 +377,8 @@ begin
 
          cab_1p         => cab_1p,
          coin           => coin,
-         joystick1      => joystick1,
-         joystick2      => joystick2,
+         joystick1      => joy0,
+         joystick2      => joy1,
          service        => keyboard_n(m65_9),
          dip_test       => '1',
          dip_pause      => keyboard_n(m65_capslock) and not pause_i,

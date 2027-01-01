@@ -595,21 +595,21 @@ begin
 
       case qnice_dev_id_i is
 
-         when C_DEV_SF2_MAIN =>
+         when C_DEV_GG_MAIN =>
             qnice_dn_main_wr <= qnice_dev_ce_i and qnice_dev_we_i;
             qnice_dev_wait_o <= qnice_dn_wait;
 
-         when C_DEV_SF2_GFX =>
+         when C_DEV_GG_GFX =>
             qnice_dn_gfx_wr  <= qnice_dev_ce_i and qnice_dev_we_i;
             qnice_dev_wait_o <= qnice_dn_wait;
 
-         when C_DEV_SF2_SND =>
+         when C_DEV_GG_SND =>
             qnice_dn_snd_wr  <= qnice_dev_ce_i and qnice_dev_we_i;
 
-         when C_DEV_SF2_PCM =>
+         when C_DEV_GG_PCM =>
             qnice_dn_pcm_wr  <= qnice_dev_ce_i and qnice_dev_we_i;
 
-         when C_DEV_SF2_CFG =>
+         when C_DEV_GG_CFG =>
             qnice_dn_cfg_wr  <= qnice_dev_ce_i and qnice_dev_we_i;
 
          when others => null;

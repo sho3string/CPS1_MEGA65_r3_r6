@@ -3,7 +3,7 @@
 --
 -- Wrapper for the MiSTer core that runs exclusively in the core's clock domain
 --
--- Street Fighter II (Capcom CPS1, 1991): Jotego's jtcps1 core
+-- Ghouls 'n Ghosts (Capcom CPS1, 1991): Jotego's jtcps1 core
 --
 --   68000 program and graphics:          HyperRAM (sf2_hr_bridge.vhd, loaded by sf2_loader.vhd)
 --   Work RAM, video RAM, Z80, OKI:       BRAM (jtcps1_m65.v)
@@ -351,8 +351,8 @@ begin
 
    i_loader : entity work.sf2_loader
       generic map (
-         G_MAIN_BASE => C_HR_SF2_MAIN,
-         G_GFX_BASE  => C_HR_SF2_GFX
+         G_MAIN_BASE => C_HR_GG_MAIN,
+         G_GFX_BASE  => C_HR_GG_GFX
       )
       port map (
          qnice_clk_i  => dn_clk_i,
@@ -371,8 +371,8 @@ begin
 
    i_hr_bridge : entity work.sf2_hr_bridge
       generic map (
-         G_MAIN_BASE => C_HR_SF2_MAIN,
-         G_GFX_BASE  => C_HR_SF2_GFX
+         G_MAIN_BASE => C_HR_GG_MAIN,
+         G_GFX_BASE  => C_HR_GG_GFX
       )
       port map (
          clk_i                 => clk_main_i,

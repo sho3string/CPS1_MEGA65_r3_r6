@@ -1,4 +1,4 @@
-/*  MEGA65 wrapper for Jotego's jtcps1_game (Capcom CPS1, here Street Fighter II)
+/*  MEGA65 wrapper for Jotego's jtcps1_game (Capcom CPS1, here Ghouls 'n Ghosts)
 
     This is the MEGA65 counterpart of the jtcps1_game_sdram.v file that JTFRAME
     generates from cores/cps1/cfg/mem.yaml for MiSTer. It instantiates the game

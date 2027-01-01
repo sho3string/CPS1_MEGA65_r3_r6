@@ -3,7 +3,7 @@
 --
 -- Clock Generator using the Xilinx specific MMCME2_ADV:
 --
---   Street Fighter II (jtcps1): 96 MHz video/graphics clock and 48 MHz CPU clock
+--   Ghouls 'n Ghosts (jtcps1): 96 MHz video/graphics clock and 48 MHz CPU clock
 --   100 MHz / 5 * 48 = 960 MHz VCO, / 10 = 96 MHz, / 20 = 48 MHz (both outputs of one MMCM, so related)
 --
 -- MiSTer2MEGA65 done by sy2002 and MJoergen in 2022 and licensed under GPL v3

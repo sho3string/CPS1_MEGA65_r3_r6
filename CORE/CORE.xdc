@@ -1,4 +1,4 @@
-## Street Fighter II (CPS1) for MEGA65 (WorldWarriorSF2_MEGA65_r3_r6)
+## Ghouls 'n Ghosts (CPS1) for MEGA65 (WorldWarriorSF2_MEGA65_r3_r6)
 ##
 ## Core specific constraints
 ##
@@ -20,7 +20,7 @@ set_false_path \
     -from [get_clocks qnice_clk] \
     -to [get_cells -hier -filter {NAME =~ *hdr_dout_reg*}]
 
-## Street Fighter II: jtcps1 header store (jtcps1_m65.v)
+## Ghouls 'n Ghosts: jtcps1 header store (jtcps1_m65.v)
 ## QNICE writes the 64 header bytes into hdr_mem (qnice_clk). The core reads them (main_clk) only after
 ## the last byte has passed the 3-stage synchronizer hdr_done_s, so these bytes are stable when read.
 set_false_path -from [get_cells -hierarchical -filter {NAME =~ CORE/i_main/i_game/hdr_mem_reg*}] -to [get_cells CORE/i_main/i_game/hdr_dout_reg*]

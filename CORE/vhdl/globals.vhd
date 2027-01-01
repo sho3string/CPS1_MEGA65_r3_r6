@@ -40,7 +40,7 @@ constant QNICE_FIRMWARE           : string  := QNICE_FIRMWARE_M2M;
 -- then add all the clocks speeds here by adding more constants.
 ----------------------------------------------------------------------------------------------------------
 
--- Street Fighter II: jtcps1 runs its video and graphics at 96 MHz (clk) and its CPUs at 48 MHz (clk48).
+-- Ghouls 'n Ghosts: jtcps1 runs its video and graphics at 96 MHz (clk) and its CPUs at 48 MHz (clk48).
 -- The MMCM in clk.vhd makes 100 MHz * 48 / 5 / 10 = 96 MHz and / 20 = 48 MHz. Pixel clock = 96 / 12 = 8 MHz.
 constant CORE_CLK_SPEED       : natural := 96_000_000;     -- jtcps1 clk (JTFRAME_SDRAM96); clk48 = half of it
 
@@ -107,14 +107,14 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 constant C_HMAP_M2M           : std_logic_vector(15 downto 0) := x"0000";     -- Reserved for the M2M framework
 constant C_HMAP_DEMO          : std_logic_vector(15 downto 0) := x"0200";     -- Start address reserved for core
 
--- Street Fighter II in HyperRAM (word addresses; the HyperRAM holds 4M words = 8 MB).
+-- Ghouls 'n Ghosts in HyperRAM (word addresses; the HyperRAM holds 4M words = 8 MB).
 -- The core writes these itself (sf2_loader.vhd, two bytes per word): the M2M HyperRAM ROM type
 -- stores one byte per word and would not fit.
 --    0x000000 - 0x07FFFF  ascal frame buffers (M2M, 1 MB for 768x448)
---    0x080000 - 0x0FFFFF  sf2_main.rom, 1 MB, 68000 program
---    0x100000 - 0x3FFFFF  sf2_gfx.rom,  6 MB, graphics
-constant C_HR_SF2_MAIN        : natural := 16#080000#;
-constant C_HR_SF2_GFX         : natural := 16#100000#;
+--    0x080000 - 0x0FFFFF  ghouls_main.rom, 1 MB, 68000 program
+--    0x100000 - 0x3FFFFF  ghouls_gfx.rom,  6 MB, graphics
+constant C_HR_GG_MAIN        : natural := 16#080000#;
+constant C_HR_GG_GFX         : natural := 16#100000#;
 
 
 ----------------------------------------------------------------------------------------------------------
@@ -128,13 +128,13 @@ constant C_HR_SF2_GFX         : natural := 16#100000#;
 --    C_VD_BUFFER    is (x"EEEE", x"EEEE")
 -- Otherwise make sure that you wire C_VD_DEVICE in the qnice_ramrom_devices process and that you
 -- have as many appropriately sized RAM buffers for disk images as you have drives
--- Street Fighter II core devices (QNICE device IDs must be >= 0x0100). The Shell writes one file byte per
+-- Ghouls 'n Ghosts core devices (QNICE device IDs must be >= 0x0100). The Shell writes one file byte per
 -- QNICE write, with the byte offset within the file as the address.
-constant C_DEV_SF2_MAIN       : std_logic_vector(15 downto 0) := x"0100";     -- 68000 program -> HyperRAM
-constant C_DEV_SF2_GFX        : std_logic_vector(15 downto 0) := x"0101";     -- graphics      -> HyperRAM
-constant C_DEV_SF2_SND        : std_logic_vector(15 downto 0) := x"0102";     -- Z80 program   -> BRAM
-constant C_DEV_SF2_PCM        : std_logic_vector(15 downto 0) := x"0103";     -- OKI samples   -> BRAM
-constant C_DEV_SF2_CFG        : std_logic_vector(15 downto 0) := x"0104";     -- 64-byte header -> jtcps1
+constant C_DEV_GG_MAIN       : std_logic_vector(15 downto 0) := x"0100";     -- 68000 program -> HyperRAM
+constant C_DEV_GG_GFX        : std_logic_vector(15 downto 0) := x"0101";     -- graphics      -> HyperRAM
+constant C_DEV_GG_SND        : std_logic_vector(15 downto 0) := x"0102";     -- Z80 program   -> BRAM
+constant C_DEV_GG_PCM        : std_logic_vector(15 downto 0) := x"0103";     -- OKI samples   -> BRAM
+constant C_DEV_GG_CFG        : std_logic_vector(15 downto 0) := x"0104";     -- 64-byte header -> jtcps1
 
 type vd_buf_array is array(natural range <>) of std_logic_vector;
 constant C_VDNUM              : natural := 0;                                          -- no virtual drives
@@ -191,14 +191,14 @@ constant C_CRTROMS_MAN           : crtrom_buf_array := ( x"EEEE", x"EEEE",
 --               b) Don't forget to zero-terminate each of your substrings of C_CRTROMS_AUTO_NAMES by adding "& ENDSTR;"
 --               c) Don't forget to finish the C_CRTROMS_AUTO array with x"EEEE"
 
--- ROM files: build them from the MAME sf2 zip with tools/build_sf2_roms.py and copy the folder
--- arcade/sf2 to the root of the SD card. The header is loaded last: its last byte starts the
+-- ROM files: build them from the MAME ghouls zip with tools/build_ghouls_roms.py and copy the folder
+-- arcade/ghouls to the root of the SD card. The header is loaded last: its last byte starts the
 -- header playback into jtcps1 (see jtcps1_m65.v).
-constant ROM_MAIN       : string := "/arcade/sf2/sf2_main.rom" & ENDSTR;     -- 68000 program  -> HyperRAM
-constant ROM_GFX        : string := "/arcade/sf2/sf2_gfx.rom"  & ENDSTR;     -- graphics       -> HyperRAM
-constant ROM_SND        : string := "/arcade/sf2/sf2_snd.rom"  & ENDSTR;     -- Z80 program    -> BRAM
-constant ROM_PCM        : string := "/arcade/sf2/sf2_pcm.rom"  & ENDSTR;     -- OKI samples    -> BRAM
-constant ROM_CFG        : string := "/arcade/sf2/sf2_cfg.rom"  & ENDSTR;     -- jtcps1 header  -> core
+constant ROM_MAIN       : string := "/arcade/ghouls/ghouls_main.rom" & ENDSTR;     -- 68000 program  -> HyperRAM
+constant ROM_GFX        : string := "/arcade/ghouls/ghouls_gfx.rom"  & ENDSTR;     -- graphics       -> HyperRAM
+constant ROM_SND        : string := "/arcade/ghouls/ghouls_snd.rom"  & ENDSTR;     -- Z80 program    -> BRAM
+constant ROM_PCM        : string := "/arcade/ghouls/ghouls_pcm.rom"  & ENDSTR;     -- OKI samples    -> BRAM
+constant ROM_CFG        : string := "/arcade/ghouls/ghouls_cfg.rom"  & ENDSTR;     -- jtcps1 header  -> core
 
 constant ROM_MAIN_START : std_logic_vector(15 downto 0) := x"0000";
 constant ROM_GFX_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsigned(ROM_MAIN_START) + ROM_MAIN'length);
@@ -209,11 +209,11 @@ constant ROM_CFG_START  : std_logic_vector(15 downto 0) := std_logic_vector(unsi
 constant C_CRTROMS_AUTO_NUM      : natural := 5;                                       -- Amount of automatically loadable ROMs and carts, maximum is 16
 constant C_CRTROMS_AUTO_NAMES    : string  := ROM_MAIN & ROM_GFX & ROM_SND & ROM_PCM & ROM_CFG & ENDSTR;
 constant C_CRTROMS_AUTO          : crtrom_buf_array := (
-      C_CRTROMTYPE_DEVICE, C_DEV_SF2_MAIN, C_CRTROMTYPE_MANDATORY, ROM_MAIN_START,
-      C_CRTROMTYPE_DEVICE, C_DEV_SF2_GFX,  C_CRTROMTYPE_MANDATORY, ROM_GFX_START,
-      C_CRTROMTYPE_DEVICE, C_DEV_SF2_SND,  C_CRTROMTYPE_MANDATORY, ROM_SND_START,
-      C_CRTROMTYPE_DEVICE, C_DEV_SF2_PCM,  C_CRTROMTYPE_MANDATORY, ROM_PCM_START,
-      C_CRTROMTYPE_DEVICE, C_DEV_SF2_CFG,  C_CRTROMTYPE_MANDATORY, ROM_CFG_START,
+      C_CRTROMTYPE_DEVICE, C_DEV_GG_MAIN, C_CRTROMTYPE_MANDATORY, ROM_MAIN_START,
+      C_CRTROMTYPE_DEVICE, C_DEV_GG_GFX,  C_CRTROMTYPE_MANDATORY, ROM_GFX_START,
+      C_CRTROMTYPE_DEVICE, C_DEV_GG_SND,  C_CRTROMTYPE_MANDATORY, ROM_SND_START,
+      C_CRTROMTYPE_DEVICE, C_DEV_GG_PCM,  C_CRTROMTYPE_MANDATORY, ROM_PCM_START,
+      C_CRTROMTYPE_DEVICE, C_DEV_GG_CFG,  C_CRTROMTYPE_MANDATORY, ROM_CFG_START,
       x"EEEE");                                                                        -- Always finish the array using x"EEEE"                     -- Always finish the array using x"EEEE"
 
 ----------------------------------------------------------------------------------------------------------

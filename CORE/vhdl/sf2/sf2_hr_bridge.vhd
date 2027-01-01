@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------------------
--- Street Fighter II for MEGA65: first, simple HyperRAM path for jtcps1
+-- Ghouls 'n Ghosts for MEGA65: first, simple HyperRAM path for jtcps1
 --
 -- Serves the 68000 program bus (main) and the two graphics buses (obj, scr)
 -- from HyperRAM, and writes the words that the ROM loader delivers.

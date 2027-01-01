@@ -1,5 +1,5 @@
 ----------------------------------------------------------------------------------
--- Street Fighter II for MEGA65: ROM loader for the HyperRAM regions
+-- Ghouls 'n Ghosts for MEGA65: ROM loader for the HyperRAM regions
 --
 -- The Shell auto-loads each ROM file through a QNICE core device, one file byte
 -- per QNICE write; qnice_dev_addr_i is the byte offset within the file. The M2M

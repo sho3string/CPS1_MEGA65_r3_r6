@@ -1,3 +1,4 @@
+
 #!/usr/bin/env python3
 """Build Ghouls'n Ghosts (World, ghouls) ROM files for the MEGA65 CPS1 core.
 
@@ -9,7 +10,7 @@ Usage:
 Output (default: arcade/ghouls):
     ghouls_main.rom  1 MB     68000 program, 68000 byte order
     ghouls_gfx.rom   3 MB     CPS1 graphics region layout
-    ghouls_snd.rom   96 KB    Z80 program region (0x18000, including gap)
+    ghouls_snd.rom   64 KB    Z80 program ROM
     ghouls_pcm.rom  256 KB    Empty OKI region (Ghouls'n Ghosts has no samples)
     ghouls_cfg.rom   64 B     jtcps1 game header / CPS-B configuration
 
@@ -33,9 +34,9 @@ MAIN_WORD = (0x80000, 0x3ea1b0f2)       # c02.p5, ROM_LOAD16_WORD
 # Graphics region: 4 x 512 KB ROM_LOAD64_WORD, then 16 x 64 KB ROM_LOAD64_BYTE.
 GFX_WORD = [
     (0x000000, 0x0ba9c0b0),             # c02.c01
-    (0x000002, 0x5d760ab9),             # c02.c03
-    (0x000004, 0x4ba90b59),             # c02.c05
-    (0x000006, 0x4bdee9de),             # c02.c07
+    (0x000002, 0x5d760ab9),
+    (0x000004, 0x4ba90b59),
+    (0x000006, 0x4bdee9de),
 ]
 GFX_BYTE = [
     (0x200000, 0xae24bb19), (0x200001, 0xd34e271a),
@@ -48,11 +49,9 @@ GFX_BYTE = [
     (0x280006, 0xf187ba1c), (0x280007, 0x29f79c78),
 ]
 
-SND = 0x3692f6e5                     # c02.m1, 64 KB source split by ROM_CONTINUE
-PCM_SIZE = 0x40000                   # MAME region is erased to 0xFF; no sample ROMs
+SND = 0x3692f6e5                     # c02.m1, 64 KB
+PCM_SIZE = 0x40000                   # MAME region erased to 0xFF; no sample ROMs
 
-# JTCORES cores/cps1/cfg/mame2mra.toml [header], setname "ghouls".
-# 24-byte CPS-B/game configuration placed at header bytes 16-39.
 GHOULS_CPSB = bytes.fromhex(
     "FF 00 FF FF FF FF 26 28 2A 2C 2E 00 00 30 "
     "02 04 08 30 0A 40 65 13 F1 00"
@@ -99,10 +98,9 @@ def main():
         main_rom[offset:offset + 0x40000:2] = even
         main_rom[offset + 1:offset + 0x40000:2] = odd
 
-    # The final program ROM is loaded as 16-bit words without byte swapping.
     main_rom[MAIN_WORD[0]:MAIN_WORD[0] + 0x80000] = get_rom(MAIN_WORD[1], 0x80000)
 
-    # CPS1 graphics region. The first four ROMs are 16-bit words on a 64-bit bus.
+    # CPS1 graphics region.
     gfx = bytearray(0x300000)
     for offset, crc in GFX_WORD:
         data = get_rom(crc, 0x80000)
@@ -110,17 +108,12 @@ def main():
             dest = offset + index * 4
             gfx[dest:dest + 2] = data[index:index + 2]
 
-    # The remaining sixteen ROMs are byte-wide lanes on the same 64-bit bus.
     for offset, crc in GFX_BYTE:
         data = get_rom(crc, 0x10000)
         gfx[offset:offset + (len(data) - 1) * 8 + 1:8] = data
 
-    # c02.m1 is 64 KB. MAME loads its first half at 0x00000 and continues
-    # with its second half at 0x10000, leaving 0x08000-0x0ffff unused.
-    snd_source = get_rom(SND, 0x10000)
-    snd = bytearray(0x18000)
-    snd[0x00000:0x08000] = snd_source[0x0000:0x8000]
-    snd[0x10000:0x18000] = snd_source[0x8000:0x10000]
+    # c02.m1 is 64 KB. Store both halves contiguously.
+    snd = get_rom(SND, 0x10000)
 
     # The World set has no OKI sample ROMs; MAME defines this region as ERASEFF.
     pcm = bytes([0xff]) * PCM_SIZE
@@ -128,7 +121,7 @@ def main():
     outputs = (
         ("ghouls_main.rom", bytes(main_rom)),
         ("ghouls_gfx.rom", bytes(gfx)),
-        ("ghouls_snd.rom", bytes(snd)),
+        ("ghouls_snd.rom", snd),
         ("ghouls_pcm.rom", pcm),
         ("ghouls_cfg.rom", make_header(len(main_rom), len(snd), len(pcm))),
     )

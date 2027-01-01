@@ -184,6 +184,14 @@ signal ld_addr           : std_logic_vector(21 downto 0);
 signal ld_data           : std_logic_vector(15 downto 0);
 signal ld_ready          : std_logic;
 
+
+signal pot1_val          : std_logic_vector(7 downto 0); -- jump
+signal pot2_val          : std_logic_vector(7 downto 0); -- jump alt
+signal potxy_sw          : std_logic;
+signal pot_pol_sw        : std_logic;
+signal fire2_p1_n        : std_logic := '1';
+signal fire2_p2_n        : std_logic := '1';
+
 begin
 
    reset <= reset_soft_i or reset_hard_i;
@@ -220,6 +228,37 @@ begin
              snes1_n_i(4) & snes1_n_i(5) & snes1_n_i(6) & snes1_n_i(7);
    pad2_n <= snes2_n_i(11) & snes2_n_i(8) & snes2_n_i(0) & snes2_n_i(10) & snes2_n_i(9) & snes2_n_i(1) &
              snes2_n_i(4) & snes2_n_i(5) & snes2_n_i(6) & snes2_n_i(7);
+             
+   ---------------------------------------------------------------------------
+   -- Controls. The core takes the MiSTer joystick layout, active high:
+   --   [0] right [1] left [2] down [3] up [4] Beam Cannon [5] Hyper Missile
+   --   [8] start [9] coin
+   ---------------------------------------------------------------------------
+
+   potxy_sw   <= osm_control_i(C_MENU_SECOND_FIRE_POTXY); -- POTY item selected = '1' = POTY
+   pot_pol_sw <= osm_control_i(C_MENU_POT_POLARITY);      -- 1 = active low, 0 = active high
+
+   second_button_proc : process(all)
+   begin
+      if potxy_sw = '0' then
+         pot1_val <= pot1_x_i;
+         pot2_val <= pot2_x_i;
+      else
+         pot1_val <= pot1_y_i;
+         pot2_val <= pot2_y_i;
+      end if;
+
+      fire2_p1_n <= '1';
+      fire2_p2_n <= '1';
+      if pot_pol_sw = '1' then
+         if unsigned(pot1_val) <  unsigned'(x"80") then fire2_p1_n <= '0'; end if;
+         if unsigned(pot2_val) <  unsigned'(x"80") then fire2_p2_n <= '0'; end if;
+      else
+         if unsigned(pot1_val) >= unsigned'(x"80") then fire2_p1_n <= '0'; end if;
+         if unsigned(pot2_val) >= unsigned'(x"80") then fire2_p2_n <= '0'; end if;
+      end if;
+   end process second_button_proc;
+
 
    -- {HK, MK, LK, HP, MP, LP, up, down, left, right}: JTFRAME buttons 1-6 in MRA order
    -- (LP,MP,SP,LK,MK,HK).
@@ -228,8 +267,8 @@ begin
                 keyboard_n(m65_x) &
                 keyboard_n(m65_z) &
                 keyboard_n(m65_d) &
-                keyboard_n(m65_s) &
-                keyboard_n(m65_a) &
+                (keyboard_n(m65_s) and fire2_p1_n) &
+                (keyboard_n(m65_a) and joy_1_fire_n_i) &
                 (j1_n(3) and keyboard_n(m65_up_crsr)) &
                 (j1_n(2) and keyboard_n(m65_vert_crsr)) &
                 (j1_n(1) and keyboard_n(m65_left_crsr)) &

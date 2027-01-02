@@ -318,7 +318,7 @@ constant OPTM_ITEMS        : string :=
    " Back to main menu\n" &
    " Free play\n" &
    " Demo sounds\n" &
-   " Allow continue\n" &
+   " Disable continue\n" &
    " Flip screen\n" &
    " Test mode\n" &
    " Turbo 68000\n" &
@@ -380,7 +380,7 @@ constant OPTM_GROUPS       : OPTM_GTYPE := (
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                     --  47: Back / end of submenu
    9 + OPTM_G_SINGLESEL,                              --  48: Free play
    10 + OPTM_G_SINGLESEL + OPTM_G_STDSEL,             --  49: Demo sounds
-   11 + OPTM_G_SINGLESEL + OPTM_G_STDSEL,             --  50: Allow continue
+   11 + OPTM_G_SINGLESEL,                             --  50: Disable continue
    12 + OPTM_G_SINGLESEL,                             --  51: Flip screen
    13 + OPTM_G_SINGLESEL,                             --  52: Test mode
    14 + OPTM_G_SINGLESEL,                             --  53: Turbo 68000

@@ -77,7 +77,7 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 constant SCR_WELCOME : string :=
 
    "Ghouls 'n Ghosts (CPS1) for MEGA65\n" &
-   "Version 0.16A, bring-up build\n\n" &
+   "Version 0.1A, bring-up build\n\n" &
    "Based on Jotego's jtcps1 core.\n" &
    "68000 program and graphics are read\n" &
    "from HyperRAM (68000 through a cache,\n" &

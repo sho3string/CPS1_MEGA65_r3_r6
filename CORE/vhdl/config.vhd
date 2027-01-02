@@ -83,8 +83,8 @@ constant SCR_WELCOME : string :=
    "from HyperRAM (68000 through a cache,\n" &
    "graphics in whole-row bursts, up to\n" &
    "five reads in flight).\n\n" &
-   "Keys: cursor keys, A S D punch,\n" &
-   "Z X C kick, 1 2 start, 5 6 coin,\n" &
+   "Keys: cursor keys, A,S\n" &
+   "5 6 coin,\n" &
    "9 service, Caps Lock pause\n\n" &
 
    -- We are not insisting. But it would be nice if you gave us credit for MiSTer2MEGA65 by leaving these lines in

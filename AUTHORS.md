@@ -1,8 +1,7 @@
 Authors and credits
 ===================
 
-Street Fighter II: The World Warrior for MEGA65 is built from other people's
-open source work. Thank you to all of them.
+Ghouls 'n Ghosts: MEGA65 is built from other people's open source work. Thank you to all of them.
 
 MEGA65 port
 -----------
